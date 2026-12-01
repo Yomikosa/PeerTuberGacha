@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>PeerTubeガチャ｜接続して遊ぶ無料カードガチャ</title>
-  <meta name="description" content="任意のPeerTubeインスタンスにログイン接続して、実在の動画やチャンネルをトレーディングカードとして集める無料ブラウザガチャWebアプリ。PC・モバイル両対応、プレイデータは端末に自動保存。" />
+  <meta name="description" content="任意のPeerTubeインスタンスにログイン接続して、実在の動画やチャンネルをトレーディングカードとして集める無料ブラウザガチャWebアプリ。インスタンス共通ランク・暗号化共有・PC/モバイル両対応。" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Noto+Sans+JP:wght@400;500;700;800;900&display=swap" rel="stylesheet" />
@@ -16,7 +16,6 @@
   ========================================================================= -->
   <div id="login-gate" class="login-gate">
     <div class="gate-shell">
-      <!-- Left Intro & Saved Device Records -->
       <div class="gate-intro">
         <div class="gate-badge-row">
           <span class="gate-mark" aria-hidden="true">
@@ -26,17 +25,22 @@
         </div>
         <h1 class="gate-title">あなたのPeerTubeで<br />カードガチャを回そう</h1>
         <p class="gate-lead">
-          接続したい PeerTube インスタンスの URL とアカウントでログインすると、公開動画はもちろんログイン限定・限定公開・非公開動画やチャンネルをカード化して集められます。
+          接続したい PeerTube インスタンスの URL とアカウントでログインすると、インスタンス内の実在動画・チャンネルをトレーディングカードとして集められます。
         </p>
 
         <ul class="gate-feature-list">
-          <li><span>🎬</span><span><strong>動画＆人物の2モード</strong>：再生数帯別の自動5パック＆チャンネル図鑑を搭載</span></li>
-          <li><span>⚡</span><span><strong>本格パック開封＆昇格演出</strong>：光線・紙吹雪・稲妻逆転昇格・10連順次めくり対応</span></li>
-          <li><span>💾</span><span><strong>端末にプレイデータを自動保存</strong>：ポイント・所持カード・飾り棚・実績をブラウザに記録</span></li>
-          <li><span>🔒</span><span><strong>安全なクライアント完結認証</strong>：パスワードやトークンはメモリ上のみで使用し保存しません</span></li>
+          <li><span>🤝</span><span><strong>全員共通のインスタンス結果</strong>：限定公開・非公開動画は除外し、誰がログインしても同じランク・図鑑Noで遊べます</span></li>
+          <li><span>🔐</span><span><strong>暗号化ランクデータ共有</strong>：ランク表を AES-256-GCM で暗号化してインスタンス単位で共通化・共有可能</span></li>
+          <li><span>🎬</span><span><strong>動画＆人物の2モード</strong>：再生数帯別の自動5パック＆チャンネル図鑑・3D開封演出を搭載</span></li>
+          <li><span>💾</span><span><strong>端末にプレイデータを自動保存</strong>：パスワードやトークンは保存せず、プレイ記録のみブラウザに保存</span></li>
         </ul>
 
-        <!-- Device Saved Instances (Shown when past play data exists) -->
+        <!-- Shared Encrypted Catalog Banner (Shown when opened with #catalog=PTGC1-...) -->
+        <div id="gate-catalog-notice" class="status-banner status-success hidden">
+          🔐 共有リンクの暗号化共通ランクデータを検出しました。対象インスタンスにログインすると自動適用されます。
+        </div>
+
+        <!-- Device Saved Instances -->
         <div id="gate-saved-wrap" class="gate-saved-wrap hidden">
           <div class="gate-saved-head">
             <span>💾 この端末に保存済みの記録</span>
@@ -46,7 +50,6 @@
         </div>
       </div>
 
-      <!-- Right Login Card -->
       <form id="gate-form" class="gate-card" novalidate>
         <div class="gate-card-head">
           <h2>インスタンス接続 &amp; ログイン</h2>
@@ -71,11 +74,10 @@
           <input id="gate-local-only" type="checkbox" checked />
           <span>
             <span class="check-title">ローカルのみに絞る（isLocal=true &amp; host一致）</span>
-            <span class="check-sub">動画・人物が少ない場合はOFFにして連合インスタンスも含められます</span>
+            <span class="check-sub">限定公開・非公開は除外し、インスタンス共通のカードプールを構築します</span>
           </span>
         </label>
 
-        <!-- Mandatory Auth Box -->
         <div class="auth-box">
           <div class="auth-head">
             <span class="auth-title">🔐 ログイン認証</span>
@@ -104,7 +106,7 @@
           </div>
         </div>
 
-        <button id="btn-gate-connect" type="submit" class="btn btn-red btn-full" style="padding:13px 16px;font-size:13.5px;border-radius:14px;">
+        <button id="btn-gate-connect" type="submit" class="btn btn-dark btn-full" style="padding:13px 16px;font-size:13.5px;">
           ログインしてガチャを始める
         </button>
 
@@ -114,7 +116,7 @@
   </div>
 
   <!-- =========================================================================
-       MAIN APPLICATION SHELL (SHOWN AFTER LOGIN)
+       MAIN APPLICATION SHELL (SCREENSHOT 3 FAITHFUL AIRY WHITE UI)
   ========================================================================= -->
   <div id="app" class="app-shell hidden">
     <!-- HEADER -->
@@ -132,21 +134,13 @@
           </button>
         </div>
 
-        <!-- PC Inline Mode Switcher -->
-        <div class="header-mode-desktop">
-          <div class="mode-bar" role="tablist" aria-label="ガチャモード切替（PC）">
-            <button type="button" role="tab" aria-selected="true" data-mode="video" class="mode-btn is-active">
-              <span aria-hidden="true">🎬</span><span>動画ガチャ</span>
-            </button>
-            <button type="button" role="tab" aria-selected="false" data-mode="person" class="mode-btn">
-              <span aria-hidden="true">👤</span><span>人物ガチャ</span>
-            </button>
-          </div>
-        </div>
-
         <div class="header-right">
+          <button id="btn-sound-toggle" type="button" class="header-sound-btn" title="効果音 ON/OFF" aria-label="効果音切替">
+            <span id="sound-icon">🔊</span>
+          </button>
           <button id="btn-header-pt" type="button" class="points-pill tabular" title="ポイントで引く・指名交換">
-            <span id="header-points">0</span>pt
+            <span id="header-points">0</span> pt
+            <span id="header-pt-dot" class="points-pill-dot hidden" aria-hidden="true"></span>
           </button>
           <nav class="top-nav" aria-label="メインメニュー">
             <button type="button" data-tab="gacha" class="top-nav-btn is-active">ガチャ</button>
@@ -157,300 +151,251 @@
       </div>
     </header>
 
-    <!-- MOBILE MODE SWITCHER BAR -->
-    <div class="mode-bar-wrap">
-      <div class="mode-bar" role="tablist" aria-label="ガチャモード切替">
-        <button type="button" role="tab" aria-selected="true" data-mode="video" class="mode-btn is-active">
-          <span aria-hidden="true">🎬</span><span>動画ガチャ</span>
-        </button>
-        <button type="button" role="tab" aria-selected="false" data-mode="person" class="mode-btn">
-          <span aria-hidden="true">👤</span><span>人物ガチャ</span>
-        </button>
-      </div>
-    </div>
-
     <!-- MAIN CONTENT -->
     <main class="app-main">
-      <!-- TAB 1: GACHA -->
+      <!-- TAB 1: GACHA (SCREENSHOT 3 LAYOUT) -->
       <section id="tab-gacha" class="tab-section">
-        <div class="gacha-layout">
-          <!-- Main Booster Pack Column -->
-          <div class="gacha-main-col">
-            <div id="pack-pills" class="pack-pills" aria-label="パック選択"></div>
-
-            <p id="gacha-lead-copy" class="lead-copy">
-              パックを開けると実在のPeerTube動画がカードで出てくる。<br />再生数が多いほどレア。何回引いても無料。
-            </p>
-
-            <!-- 3D Booster Pack -->
-            <div class="pack-stage">
-              <div id="pack-3d-wrap" class="pack-3d-wrap">
-                <button id="main-pack-btn" type="button" class="pack-3d is-idle" aria-label="パックを開封する">
-                  <svg class="pack-zigzag" viewBox="0 0 180 7" preserveAspectRatio="none" aria-hidden="true">
-                    <polygon id="pack-zigzag-top" points="0,7 5,0 10,7 15,0 20,7 25,0 30,7 35,0 40,7 45,0 50,7 55,0 60,7 65,0 70,7 75,0 80,7 85,0 90,7 95,0 100,7 105,0 110,7 115,0 120,7 125,0 130,7 135,0 140,7 145,0 150,7 155,0 160,7 165,0 170,7 175,0 180,7" fill="#271a22" />
-                  </svg>
-
-                  <div id="pack-body-visual" class="pack-body">
-                    <div class="pack-crimp pack-crimp-top"></div>
-                    <div class="pack-holo-sheen"></div>
-                    <div class="pack-glow-tr"></div>
-                    <div class="pack-glow-bl"></div>
-
-                    <div class="pack-content">
-                      <div class="pack-meta-row">
-                        <span id="pack-mode-tag">VIDEO</span>
-                        <span id="pack-vol-tag" class="pack-vol-chip">ALL</span>
-                      </div>
-
-                      <div class="pack-center">
-                        <div id="pack-center-icon" class="pack-icon-box" aria-hidden="true">
-                          <img id="pack-instance-logo" alt="" referrerpolicy="no-referrer" data-protected-media="logo" />
-                        </div>
-                        <div id="pack-title-main" class="pack-title-main">全動画 PACK</div>
-                        <div id="pack-inst-sub" class="pack-inst-sub truncate">PeerTube</div>
-                        <div id="pack-range-pill" class="pack-range-pill truncate">すべての再生数帯</div>
-                      </div>
-
-                      <div class="pack-tap-hint">タップ / クリックして開封</div>
-                    </div>
-
-                    <div class="pack-crimp pack-crimp-bot"></div>
-                  </div>
-
-                  <svg class="pack-zigzag" viewBox="0 0 180 7" preserveAspectRatio="none" aria-hidden="true">
-                    <polygon id="pack-zigzag-bot" points="0,0 5,7 10,0 15,7 20,0 25,7 30,0 35,7 40,0 45,7 50,0 55,7 60,0 65,7 70,0 75,7 80,0 85,7 90,0 95,7 100,0 105,7 110,0 115,7 120,0 125,7 130,0 135,7 140,0 145,7 150,0 155,7 160,0 165,7 170,0 175,7 180,0" fill="#271a22" />
-                  </svg>
-                </button>
-              </div>
-            </div>
-
-            <!-- Progress & History -->
-            <div class="progress-block">
-              <div class="progress-row">
-                <span id="pack-progress-text" class="progress-label">全動画パック 0 / 0本</span>
-                <button id="btn-open-history" type="button" class="link-subtle">履歴 ›</button>
-              </div>
-              <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="pack-progress-track">
-                <div id="pack-progress-bar" class="progress-fill"></div>
-              </div>
-            </div>
-
-            <div class="drop-rate-line">
-              排出率 LR 0.5% ／ UR 1.5% ／ SSR 6.0% ／ SR 12.0% ／ R 30.0% ／ N 50.0%
-            </div>
-
-            <div class="controls-row">
-              <button id="btn-anim-mode" type="button" class="chip-btn">
-                <span id="anim-mode-text">演出：全部見る ▸</span>
-              </button>
-              <button id="btn-sound-toggle" type="button" class="icon-circle-btn" title="効果音 ON/OFF" aria-label="効果音切替">
-                <span id="sound-icon">🔊</span>
-              </button>
-            </div>
-
-            <div class="action-stack">
-              <div class="pull-grid">
-                <button id="btn-pull-1" type="button" class="btn-pull-primary">
-                  <span>1回引く</span>
-                  <span class="btn-sub-light">無料</span>
-                </button>
-                <button id="btn-pull-10" type="button" class="btn-pull-multi">
-                  <span id="btn-pull-10-label">🔒10連 150pt</span>
-                  <span id="btn-pull-10-sub" class="btn-sub-muted">解放でずっと無料</span>
-                </button>
-              </div>
-              <button id="btn-open-point-gacha" type="button" class="btn-point-gacha">
-                <span class="point-star" aria-hidden="true">✦</span>
-                <span>ポイントで引く</span>
-                <span class="point-hint">（新顔確定・レア確定・指名交換）</span>
-              </button>
-            </div>
-
-            <footer class="app-footer">
-              <div class="footer-links">
-                <button id="footer-btn-showcase" type="button">🏆 飾り棚</button>
-                <span class="footer-sep">・</span>
-                <button id="footer-btn-search" type="button">この動画/人いる？ 検索</button>
-                <span class="footer-sep">・</span>
-                <button id="footer-btn-transfer" type="button">記録の引き継ぎ</button>
-                <span class="footer-sep">・</span>
-                <button id="footer-btn-reset" type="button" class="btn-danger-link">記録をリセット</button>
-              </div>
-              <p class="footer-note">
-                <span id="footer-save-status">💾 この端末に自動保存されます</span> ／ パスワード・トークンは保存されません。
-              </p>
-            </footer>
+        <!-- Top Mode & Pack Selector -->
+        <div class="gacha-top-controls">
+          <div class="mode-bar" role="tablist" aria-label="ガチャモード切替">
+            <button type="button" role="tab" aria-selected="true" data-mode="video" class="mode-btn is-active">
+              <span aria-hidden="true">🎬</span><span>動画ガチャ</span>
+            </button>
+            <button type="button" role="tab" aria-selected="false" data-mode="person" class="mode-btn">
+              <span aria-hidden="true">👤</span><span>人物ガチャ</span>
+            </button>
           </div>
 
-          <!-- Desktop Right Sidebar (>= 960px) -->
-          <aside class="pc-sidebar" aria-label="ステータスとショートカット">
-            <!-- Stats & Device Storage Status -->
-            <div class="side-card">
-              <div class="side-card-head">
-                <h2 class="side-card-title" id="pc-side-inst-title">インスタンス統計</h2>
-                <button id="btn-pc-sync" type="button" class="link-subtle">接続設定 ›</button>
-              </div>
-              <div class="side-stats-grid">
-                <div class="side-stat">
-                  <div id="pc-stat-videos" class="side-stat-val tabular">0/0</div>
-                  <div class="side-stat-lbl">動画図鑑</div>
-                </div>
-                <div class="side-stat">
-                  <div id="pc-stat-persons" class="side-stat-val tabular">0/0</div>
-                  <div class="side-stat-lbl">人物図鑑</div>
-                </div>
-                <div class="side-stat">
-                  <div id="pc-stat-pulls" class="side-stat-val tabular">0</div>
-                  <div class="side-stat-lbl">累計回数</div>
-                </div>
-              </div>
-              <div class="device-save-pill">
-                <span>💾 端末に自動保存済</span>
-                <span id="pc-save-time" class="tabular">--:--</span>
-              </div>
-            </div>
+          <div id="pack-pills" class="pack-pills" aria-label="パック選択"></div>
 
-            <!-- Mini Showcase -->
-            <div class="side-card">
-              <div class="side-card-head">
-                <h2 class="side-card-title">🏆 飾り棚プレビュー</h2>
-                <button id="btn-pc-showcase" type="button" class="link-subtle">拡大 ›</button>
-              </div>
-              <div id="pc-mini-showcase" class="mini-showcase-grid"></div>
-            </div>
-
-            <!-- Recent Pulls -->
-            <div class="side-card">
-              <div class="side-card-head">
-                <h2 class="side-card-title">最近の獲得履歴</h2>
-                <button id="btn-pc-history" type="button" class="link-subtle">すべて見る ›</button>
-              </div>
-              <div id="pc-recent-history" class="side-history-list"></div>
-            </div>
-
-            <!-- Quick Actions -->
-            <div class="side-card">
-              <h2 class="side-card-title">クイックメニュー</h2>
-              <div class="side-tools-grid">
-                <button id="btn-pc-search" type="button" class="btn btn-soft">🔍 収録検索</button>
-                <button id="btn-pc-transfer" type="button" class="btn btn-soft">📦 引き継ぎ</button>
-                <button id="btn-pc-reset" type="button" class="btn btn-outline">初期化</button>
-                <button id="btn-pc-logout" type="button" class="btn btn-danger-soft">ログアウト</button>
-              </div>
-            </div>
-          </aside>
+          <p id="gacha-lead-copy" class="lead-copy">
+            パックを開けると実在のPeerTube動画がカードで出てくる。再生数が多いほどレア。何回引いても無料。
+          </p>
         </div>
+
+        <!-- Hero Stage: Angled Scrolling Blurred Card Wall + White Metallic Foil Booster Pack -->
+        <div class="hero-stage">
+          <div id="card-wall-backdrop" class="card-wall-backdrop" aria-hidden="true"></div>
+
+          <div id="pack-3d-wrap" class="pack-3d-wrap">
+            <button id="main-pack-btn" type="button" class="foil-pack is-idle" aria-label="パックを開封する">
+              <svg class="foil-zigzag" viewBox="0 0 180 7" preserveAspectRatio="none" aria-hidden="true">
+                <polygon points="0,7 5,0 10,7 15,0 20,7 25,0 30,7 35,0 40,7 45,0 50,7 55,0 60,7 65,0 70,7 75,0 80,7 85,0 90,7 95,0 100,7 105,0 110,7 115,0 120,7 125,0 130,7 135,0 140,7 145,0 150,7 155,0 160,7 165,0 170,7 175,0 180,7" fill="#e2e6ee" />
+              </svg>
+
+              <div class="foil-body">
+                <div class="foil-crimp foil-crimp-top"></div>
+                <div class="foil-sheen"></div>
+
+                <div class="foil-content">
+                  <div class="foil-emblem-card">
+                    <img id="pack-instance-logo" alt="" class="foil-emblem-logo" referrerpolicy="no-referrer" data-protected-media="logo" />
+                  </div>
+                  <div id="pack-brand-title" class="foil-brand-title line-clamp-2">PeerTubeガチャ</div>
+                  <div id="pack-subtag" class="foil-pack-subtag truncate">全動画</div>
+                </div>
+
+                <div class="foil-crimp foil-crimp-bot"></div>
+              </div>
+
+              <svg class="foil-zigzag" viewBox="0 0 180 7" preserveAspectRatio="none" aria-hidden="true">
+                <polygon points="0,0 5,7 10,0 15,7 20,0 25,7 30,0 35,7 40,0 45,7 50,0 55,7 60,0 65,7 70,0 75,7 80,0 85,7 90,0 95,7 100,0 105,7 110,0 115,7 120,0 125,7 130,0 135,7 140,0 145,7 150,0 155,7 160,0 165,7 170,0 175,7 180,0" fill="#dfe3ec" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Inline Progress Pill + Drop Rate / Animation Mode Pill -->
+        <div class="hero-meta-stack">
+          <div class="meta-pill-row">
+            <div class="white-pill" id="pack-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <span id="pack-progress-name">全動画パック</span>
+              <span class="inline-progress-track">
+                <span id="pack-progress-bar" class="inline-progress-fill" style="display:block;"></span>
+              </span>
+              <span id="pack-progress-count" class="tabular">0 / 0本</span>
+            </div>
+            <button id="btn-open-history" type="button" class="white-pill-btn">履歴 ›</button>
+          </div>
+
+          <div class="rate-anim-pill">
+            <span>排出率 LR 0.5% ／ UR 1.5% ／ SSR 6.0% ／ SR 12.0% ／ R 30.0% ／ N 50.0%</span>
+            <span class="rate-divider" aria-hidden="true"></span>
+            <button id="btn-anim-mode" type="button" class="anim-inline-btn">
+              <span id="anim-mode-text">演出：全部見る ▸</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Lower Utility Pills & Disclaimer -->
+        <section class="lower-section" aria-label="ツールと案内">
+          <div class="utility-pills">
+            <button id="footer-btn-search" type="button" class="util-pill-btn">🔍 この動画/人いる？ 検索</button>
+            <button id="footer-btn-showcase" type="button" class="util-pill-btn">🏆 飾り棚</button>
+            <button id="footer-btn-catalog" type="button" class="util-pill-btn">🔐 共通ランクデータ</button>
+            <button id="footer-btn-transfer" type="button" class="util-pill-btn">📦 記録の引き継ぎ</button>
+            <button id="footer-btn-instance" type="button" class="util-pill-btn">⚙ 接続設定・切替</button>
+            <button id="footer-btn-reset" type="button" class="util-pill-btn util-pill-danger">記録をリセット</button>
+          </div>
+
+          <div class="save-badge-inline">
+            <span id="footer-save-status">💾 端末に自動保存済</span>
+            <span id="footer-catalog-status" style="opacity:0.85;">・🔐 インスタンス共通ランク</span>
+          </div>
+
+          <p class="footer-disclaimer">
+            各チャンネルおよび PeerTube インスタンス公式とは無関係の非公式ファンアプリです。広告や課金はありません。<br />
+            誰がログインしても同じ結果になるよう、限定公開・非公開動画は除外し、ランク表はインスタンス単位で暗号化共通化できます。<br />
+            記録はこの端末のブラウザに保存されます。パスワードやアクセストークンは一切保存しません。
+          </p>
+        </section>
       </section>
 
       <!-- TAB 2: COLLECTION (図鑑) -->
       <section id="tab-collection" class="tab-section hidden">
-        <div class="col-top-row">
-          <button id="btn-open-showcase" type="button" class="btn-showcase-trigger">
-            <span>🏆 飾り棚</span>
-            <span id="showcase-count-badge" class="showcase-count-pill">0/9</span>
-          </button>
-          <input id="col-search-input" type="search" class="input-field" placeholder="タイトル・チャンネル名で検索..." />
-        </div>
-
-        <div class="filter-panel">
-          <div class="filter-top-row">
-            <div class="seg-control">
-              <button type="button" data-own="owned" class="col-own-btn seg-btn">持っている</button>
-              <button type="button" data-own="all" class="col-own-btn seg-btn is-active">全部</button>
+        <div class="tab-container">
+          <div class="col-top-row">
+            <div class="mode-bar" role="tablist" aria-label="図鑑モード切替">
+              <button type="button" role="tab" aria-selected="true" data-mode="video" class="mode-btn is-active">
+                <span aria-hidden="true">🎬</span><span>動画</span>
+              </button>
+              <button type="button" role="tab" aria-selected="false" data-mode="person" class="mode-btn">
+                <span aria-hidden="true">👤</span><span>人物</span>
+              </button>
             </div>
-            <button id="btn-col-fav-only" type="button" class="btn-fav-filter">♥ お気に入りだけ</button>
+            <button id="btn-open-showcase" type="button" class="btn-showcase-trigger">
+              <span>🏆 飾り棚</span>
+              <span id="showcase-count-badge" class="showcase-count-pill">0/9</span>
+            </button>
+            <input id="col-search-input" type="search" class="input-field" style="flex:1;min-width:180px;" placeholder="タイトル・チャンネル名で検索..." />
           </div>
 
-          <div class="filter-select-grid">
-            <select id="col-rarity-filter" class="select-pill" aria-label="レアリティ絞り込み">
-              <option value="ALL">全レア</option>
-              <option value="LR">LR</option>
-              <option value="UR">UR</option>
-              <option value="SSR">SSR</option>
-              <option value="SR">SR</option>
-              <option value="R">R</option>
-              <option value="N">N</option>
-            </select>
-            <select id="col-pack-filter" class="select-pill" aria-label="パック絞り込み"></select>
-            <select id="col-sort" class="select-pill" aria-label="並び替え">
-              <option value="rank">人気順</option>
-              <option value="count">所持数順</option>
-              <option value="no">図鑑順</option>
-            </select>
+          <div class="filter-panel">
+            <div class="filter-top-row">
+              <div class="seg-control">
+                <button type="button" data-own="owned" class="col-own-btn seg-btn">持っている</button>
+                <button type="button" data-own="all" class="col-own-btn seg-btn is-active">全部</button>
+              </div>
+              <button id="btn-col-fav-only" type="button" class="btn-fav-filter">♥ お気に入りだけ</button>
+            </div>
+
+            <div class="filter-select-grid">
+              <select id="col-rarity-filter" class="select-pill" aria-label="レアリティ絞り込み">
+                <option value="ALL">全レア</option>
+                <option value="LR">LR</option>
+                <option value="UR">UR</option>
+                <option value="SSR">SSR</option>
+                <option value="SR">SR</option>
+                <option value="R">R</option>
+                <option value="N">N</option>
+              </select>
+              <select id="col-pack-filter" class="select-pill" aria-label="パック絞り込み"></select>
+              <select id="col-sort" class="select-pill" aria-label="並び替え">
+                <option value="rank">人気順</option>
+                <option value="count">所持数順</option>
+                <option value="no">図鑑順</option>
+              </select>
+            </div>
           </div>
 
-          <div id="col-privacy-wrap" class="privacy-filter-row">
-            <span class="privacy-filter-label">公開範囲:</span>
-            <select id="col-privacy-filter" class="select-pill" aria-label="公開範囲絞り込み">
-              <option value="ALL">すべて</option>
-              <option value="restricted">🔒 ログイン限定・非公開・限定公開のみ</option>
-              <option value="public">公開動画のみ</option>
-            </select>
-          </div>
+          <div id="collection-grid" class="cards-grid"></div>
+          <div id="collection-empty" class="empty-state hidden">条件に一致するカードがありません</div>
         </div>
-
-        <div id="collection-grid" class="cards-grid"></div>
-        <div id="collection-empty" class="empty-state hidden">条件に一致するカードがありません</div>
       </section>
 
       <!-- TAB 3: ACHIEVEMENTS (実績) -->
       <section id="tab-achievements" class="tab-section hidden">
-        <div class="ach-summary-card">
-          <div>
-            <h2>実績ミッション</h2>
-            <p>達成すると自動でポイントがもらえます</p>
+        <div class="tab-container">
+          <div class="ach-summary-card">
+            <div>
+              <h2>実績ミッション</h2>
+              <p>達成すると自動でポイントがもらえます</p>
+            </div>
+            <div>
+              <div id="ach-summary-count" class="ach-summary-num tabular">0 / 18</div>
+              <div style="font-size:10px;font-weight:700;color:var(--text-tertiary);text-align:right;">達成済み</div>
+            </div>
           </div>
-          <div>
-            <div id="ach-summary-count" class="ach-summary-num tabular">0 / 18</div>
-            <div style="font-size:10px;font-weight:700;color:var(--text-tertiary);text-align:right;">達成済み</div>
-          </div>
+          <div id="achievements-list" class="ach-list"></div>
         </div>
-        <div id="achievements-list" class="ach-list"></div>
       </section>
     </main>
+
+    <!-- FLOATING BOTTOM ACTION DOCK (MATCHING SCREENSHOT 3) -->
+    <div id="bottom-dock-wrap" class="bottom-dock-wrap">
+      <div class="bottom-dock">
+        <button id="btn-pull-1" type="button" class="dock-btn-pull1">1回引く</button>
+        <button id="btn-pull-10" type="button" class="dock-btn-pull10">
+          <span id="btn-pull-10-label">🔒10連</span>
+          <span id="btn-pull-10-sub" class="dock-btn-pull10-sub">150pt</span>
+        </button>
+        <button id="btn-open-point-gacha" type="button" class="dock-btn-point">ポイント<br />で引く</button>
+      </div>
+    </div>
   </div>
 
   <!-- =========================================================================
-       FULL-SCREEN GACHA THEATER OVERLAY (CANVAS PARTICLES + FLIP + PROMOTION)
+       3-PHASE FULL-SCREEN GACHA OPENING THEATER
+       Phase 1 (phase-pre): Black bg + white foil pack + rarity edge blur
+       Phase 2 (phase-opening): Expanding edge blur + white radial bloom from center
+       Phase 3 (phase-revealed): Pure white bg + top-center rarity blur + TCG Card(s)
   ========================================================================= -->
-  <div id="gacha-overlay" class="gacha-overlay hidden" role="dialog" aria-modal="true" aria-label="ガチャ開封結果">
+  <div id="gacha-overlay" class="gacha-overlay phase-pre hidden" role="dialog" aria-modal="true" aria-label="ガチャ開封結果">
     <canvas id="overlay-particles" class="overlay-canvas"></canvas>
-    <div id="overlay-beam" class="overlay-beam"></div>
-    <div id="overlay-shockwave" class="overlay-shockwave"></div>
+    <div id="top-rarity-blur" class="top-rarity-blur"></div>
+    <div id="center-white-bloom" class="center-white-bloom"></div>
     <svg id="promo-lightning" class="promo-lightning hidden" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
       <polyline points="20,0 45,32 35,38 62,70 50,74 78,100" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
       <polyline points="80,0 55,28 66,34 40,66 52,72 24,100" fill="none" stroke="#fde047" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" />
     </svg>
-    <div id="overlay-flash" class="overlay-flash"></div>
 
-    <!-- Stage 1: Pack Tear -->
+    <!-- Phase 1 & 2: White Foil Pack with Rarity Edge Blur -->
     <div id="overlay-pack-stage" class="overlay-pack-stage">
       <div id="overlay-promo-badge" class="promo-badge hidden">⚡ 昇格!! ⚡</div>
-      <div id="overlay-pack-box" class="overlay-pack-box">
-        <div id="overlay-pack-top" class="overlay-pack-top">PEERTUBE PACK</div>
-        <div id="overlay-tear-line" class="overlay-tear-line"></div>
-        <div class="overlay-pack-inner">
-          <div class="overlay-pack-emblem">
-            <img id="overlay-pack-logo" alt="" referrerpolicy="no-referrer" data-protected-media="logo" />
+      <div class="pack-aura-wrap">
+        <div id="pack-edge-glow" class="pack-edge-glow edge-glow-N"></div>
+
+        <div id="overlay-pack-box" class="foil-pack overlay-foil-pack">
+          <div id="overlay-pack-top" style="flex-shrink:0;position:relative;z-index:6;display:flex;flex-direction:column;">
+            <svg class="foil-zigzag" viewBox="0 0 180 7" preserveAspectRatio="none" aria-hidden="true">
+              <polygon points="0,7 5,0 10,7 15,0 20,7 25,0 30,7 35,0 40,7 45,0 50,7 55,0 60,7 65,0 70,7 75,0 80,7 85,0 90,7 95,0 100,7 105,0 110,7 115,0 120,7 125,0 130,7 135,0 140,7 145,0 150,7 155,0 160,7 165,0 170,7 175,0 180,7" fill="#e2e6ee" />
+            </svg>
+            <div class="foil-crimp foil-crimp-top"></div>
           </div>
-          <div id="overlay-pack-brand">ガチャ</div>
+
+          <div id="overlay-tear-line" class="overlay-tear-line"></div>
+
+          <div class="foil-body">
+            <div class="foil-sheen"></div>
+            <div class="foil-content">
+              <div class="foil-emblem-card">
+                <img id="overlay-pack-logo" alt="" class="foil-emblem-logo" referrerpolicy="no-referrer" data-protected-media="logo" />
+              </div>
+              <div id="overlay-pack-brand" class="foil-brand-title line-clamp-2">PeerTubeガチャ</div>
+            </div>
+            <div class="foil-crimp foil-crimp-bot"></div>
+          </div>
+
+          <svg class="foil-zigzag" viewBox="0 0 180 7" preserveAspectRatio="none" aria-hidden="true">
+            <polygon points="0,0 5,7 10,0 15,7 20,0 25,7 30,0 35,7 40,0 45,7 50,0 55,7 60,0 65,7 70,0 75,7 80,0 85,7 90,0 95,7 100,0 105,7 110,0 115,7 120,0 125,7 130,0 135,7 140,0 145,7 150,0 155,7 160,0 165,7 170,0 175,7 180,0" fill="#dfe3ec" />
+          </svg>
         </div>
       </div>
       <p id="overlay-status-text" class="overlay-status">開封中...</p>
     </div>
 
-    <!-- Stage 2: Single Reveal -->
+    <!-- Phase 3A: Single Card Reveal (White Background + Top Rarity Blur) -->
     <div id="overlay-single-stage" class="overlay-single-stage hidden">
       <div id="single-promo-tag" class="single-promo-tag hidden">✨ 逆転昇格で獲得！</div>
       <div id="single-card-slot" class="single-card-slot"></div>
       <div id="single-pts-earned" class="pts-earned tabular"></div>
       <div class="overlay-actions">
-        <button id="btn-overlay-again-1" type="button" class="btn btn-red">もう一度引く</button>
-        <button id="btn-overlay-close-1" type="button" class="btn btn-ghost-dark">閉じる</button>
+        <button id="btn-overlay-again-1" type="button" class="btn btn-dark">もう一度引く</button>
+        <button id="btn-overlay-close-1" type="button" class="btn btn-soft">閉じる</button>
       </div>
     </div>
 
-    <!-- Stage 3: 10-Pull Grid Reveal (5x2 on PC, cascading card-back flip) -->
+    <!-- Phase 3B: 10-Pull Grid Reveal (5x2 on PC, cascading card-back flip) -->
     <div id="overlay-multi-stage" class="overlay-multi-stage hidden">
       <div class="multi-header">
         <h3 id="multi-title">10連ガチャ結果</h3>
@@ -461,81 +406,70 @@
       </div>
       <div id="multi-card-grid" class="multi-grid"></div>
       <div class="overlay-actions">
-        <button id="btn-overlay-again-10" type="button" class="btn btn-red">もう一度10連</button>
-        <button id="btn-overlay-close-10" type="button" class="btn btn-ghost-dark">閉じる</button>
+        <button id="btn-overlay-again-10" type="button" class="btn btn-dark">もう一度10連</button>
+        <button id="btn-overlay-close-10" type="button" class="btn btn-soft">閉じる</button>
       </div>
     </div>
   </div>
 
   <!-- =========================================================================
-       UNIFIED CARD DETAIL MODAL (WITH 3D MOUSE HOLO GLARE)
+       UNIFIED CARD DETAIL MODAL (SCREENSHOT 1 FULL TCG CARD + ACTIONS)
   ========================================================================= -->
   <div id="detail-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="カード詳細">
-    <div id="detail-frame" class="detail-frame-wrap card-frame card-frame-lg holo-tilt-card anim-flip">
-      <div class="holo-glare"></div>
-      <div class="card-inner">
-        <div id="detail-video-header" class="card-thumb-wrap">
-          <img id="detail-thumb" alt="" class="card-thumb" referrerpolicy="no-referrer" data-protected-media="video" />
-          <button type="button" class="btn-close-detail detail-close-abs" aria-label="閉じる">✕</button>
-          <div class="card-badges-tl">
-            <span id="detail-v-rarity" class="pill-tag">SSR</span>
-            <span id="detail-v-tier" class="pill-tag pill-dark">人気</span>
-            <span id="detail-v-privacy" class="pill-tag hidden"></span>
-          </div>
-          <span id="detail-duration" class="card-duration tabular">0:00</span>
+    <div class="detail-modal-stack">
+      <div id="detail-card-slot"></div>
+
+      <div class="detail-actions-panel">
+        <a id="btn-detail-link" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-dark span-2">
+          <span id="detail-link-label">▶ PeerTubeで開く ↗</span>
+        </a>
+        <button id="btn-detail-fav" type="button" class="btn btn-outline">
+          <span id="detail-fav-label">♡ お気に入り</span>
+        </button>
+        <button id="btn-detail-showcase" type="button" class="btn btn-outline">
+          <span id="detail-showcase-label">🏆 飾り棚</span>
+        </button>
+        <button id="btn-detail-share" type="button" class="btn btn-soft">シェア文コピー</button>
+        <button type="button" class="btn-close-detail btn btn-soft">閉じる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       ENCRYPTED INSTANCE COMMON RANK DATA MODAL (AES-256-GCM)
+  ========================================================================= -->
+  <div id="catalog-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="インスタンス共通ランクデータ">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <h3>🔐 インスタンス共通ランクデータ</h3>
+          <p id="catalog-modal-sub" class="modal-sub truncate">AES-256-GCM 暗号化ランク表</p>
+        </div>
+        <button id="btn-close-catalog" type="button" class="btn-close" aria-label="閉じる">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="catalog-status-box" class="status-banner status-success">
+          暗号化済み共通ランクデータを自動生成・適用中です。
         </div>
 
-        <div id="detail-person-header" class="person-hero hidden">
-          <button type="button" class="btn-close-detail detail-close-abs" aria-label="閉じる">✕</button>
-          <div style="display:flex;align-items:center;justify-content:center;gap:6px;margin-bottom:12px;">
-            <span id="detail-p-rarity" class="pill-tag">SSR</span>
-            <span id="detail-p-cat" class="pill-tag" style="background:rgba(255,255,255,0.16);color:#fff;">テック・解説</span>
+        <p style="margin:0;font-size:11.5px;line-height:1.6;color:var(--text-secondary);">
+          同じ PeerTube インスタンスへログインする全員が<strong>完全に同じ図鑑No・レアリティ・パック配分</strong>で遊べるよう、ランク表を <code>AES-256-GCM</code> で暗号化して共有できます。別インスタンスへの流用や改ざんは自動的に拒否されます。
+        </p>
+
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <div style="font-size:12px;font-weight:900;">1. このインスタンスの暗号化ランクを共有</div>
+          <div class="row-flex">
+            <button id="btn-copy-catalog-code" type="button" class="btn btn-dark" style="flex:1;">暗号化コードをコピー</button>
+            <button id="btn-copy-catalog-url" type="button" class="btn btn-outline" style="flex:1;">共有URLをコピー</button>
           </div>
-          <img id="detail-avatar" alt="" class="person-avatar-lg" referrerpolicy="no-referrer" data-protected-media="person" />
         </div>
 
-        <div class="card-body card-body-lg">
-          <div>
-            <h3 id="detail-title" class="card-title-lg line-clamp-2"></h3>
-            <div class="card-meta-row card-meta-row-lg" style="margin-top:5px;">
-              <span id="detail-sub-left" class="truncate"></span>
-              <span id="detail-sub-right" class="card-views tabular"></span>
-            </div>
-          </div>
-
-          <div id="detail-person-stats" class="person-stats-grid hidden">
-            <div class="stat-box">
-              <div class="stat-label">フォロワー</div>
-              <div id="detail-p-followers" class="stat-value tabular">0</div>
-            </div>
-            <div class="stat-box">
-              <div class="stat-label">総再生数</div>
-              <div id="detail-p-views" class="stat-value tabular">0</div>
-            </div>
-            <div class="stat-box">
-              <div class="stat-label">動画本数</div>
-              <div id="detail-p-videos" class="stat-value tabular">0</div>
-            </div>
-          </div>
-
-          <p id="detail-desc" class="detail-desc"></p>
-
-          <div class="card-meta-row">
-            <span id="detail-no" class="tabular">No.001 / 040</span>
-            <span id="detail-owned" class="tabular">所持数: 1</span>
-          </div>
-
-          <div class="detail-actions">
-            <a id="btn-detail-link" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-red span-2">
-              <span id="detail-link-label">▶ PeerTubeで開く ↗</span>
-            </a>
-            <button id="btn-detail-fav" type="button" class="btn btn-outline">
-              <span id="detail-fav-label">♡ お気に入り</span>
-            </button>
-            <button id="btn-detail-showcase" type="button" class="btn btn-outline">
-              <span id="detail-showcase-label">🏆 飾り棚</span>
-            </button>
-            <button id="btn-detail-share" type="button" class="btn btn-soft span-2">シェア文をコピー</button>
+        <div style="display:flex;flex-direction:column;gap:8px;padding-top:12px;border-top:1px solid var(--border-hairline);">
+          <div style="font-size:12px;font-weight:900;">2. 受け取った暗号化コードを取り込んで共通化</div>
+          <textarea id="catalog-input" rows="3" class="textarea-mono" placeholder="PTGC1-... を貼り付け"></textarea>
+          <div class="row-flex">
+            <button id="btn-import-catalog" type="button" class="btn btn-red" style="flex:1;">復号して共通ランクを適用</button>
+            <button id="btn-reset-catalog" type="button" class="btn btn-soft">最新から再生成</button>
           </div>
         </div>
       </div>
@@ -550,7 +484,7 @@
       <div class="modal-head">
         <div>
           <h3 id="point-modal-title">ポイントで引く・指名交換</h3>
-          <p class="modal-sub" style="color:var(--accent-amber-text);">
+          <p class="modal-sub" style="color:var(--accent-red);">
             所持ポイント: <span id="point-modal-balance" class="tabular">0</span>pt
           </p>
         </div>
@@ -663,7 +597,7 @@
   </div>
 
   <!-- =========================================================================
-       INSTANCE SETTINGS / RE-SYNC / SWITCH / LOGOUT MODAL (NO DEMO MODE)
+       INSTANCE SETTINGS / RE-SYNC / SWITCH / LOGOUT MODAL
   ========================================================================= -->
   <div id="instance-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="接続設定・インスタンス切替">
     <div class="modal-card">
@@ -685,14 +619,14 @@
 
           <div class="row-flex">
             <input id="input-instance-host" type="text" class="input-field input-subtle" style="font-weight:700;" placeholder="例: tilvids.com" />
-            <button id="btn-fetch-instance" type="button" class="btn btn-red" style="flex-shrink:0;">接続</button>
+            <button id="btn-fetch-instance" type="button" class="btn btn-dark" style="flex-shrink:0;">接続</button>
           </div>
 
           <label class="check-box-card">
             <input id="input-local-only" type="checkbox" checked />
             <span>
               <span class="check-title">ローカルのみに絞る（isLocal=true &amp; host一致）</span>
-              <span class="check-sub">動画・人物が少ない場合はOFFにして再取得できます</span>
+              <span class="check-sub">限定公開・非公開動画は除外し、共通プールを構築します</span>
             </span>
           </label>
 

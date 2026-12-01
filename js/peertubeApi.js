@@ -354,15 +354,19 @@ export async function fetchInstanceCatalog({
     }
   };
 
-  const upsertVideo = (v, forceLocal = false) => {
+  const upsertVideo = (v) => {
     const uuid = v?.uuid || (v?.id != null ? String(v.id) : '');
     if (!uuid) return;
+    const privacyId = v.privacy && typeof v.privacy.id === 'number' ? v.privacy.id : 1;
+    // 誰がログインしても同じインスタンスなら同じ結果になるよう、限定公開(2)・非公開(3)・パスワード保護(5)は除外
+    // インスタンス共通で閲覧可能な公開(1)およびログイン限定(4)のみ対象
+    if (privacyId !== 1 && privacyId !== 4) return;
+
     const ch = v.channel || v.account || {};
     const vHost = normalizeHost(ch.host || host);
-    if (localOnly && !forceLocal && !isHostMatch(vHost)) return;
+    if (localOnly && !isHostMatch(vHost)) return;
 
     const thumbCandidates = extractVideoThumbCandidates(v, host, vHost);
-    const privacyId = v.privacy && typeof v.privacy.id === 'number' ? v.privacy.id : 1;
     const views = typeof v.views === 'number' ? v.views : 0;
     const likes = typeof v.likes === 'number' ? v.likes : 0;
     const categoryId = v.category && typeof v.category.id === 'number' ? v.category.id : null;
@@ -400,7 +404,7 @@ export async function fetchInstanceCatalog({
     upsertChannel(ch, host, { uuid, views, title: v.name || '', categoryId }, v.account);
   };
 
-  // 1. 動画マルチソース取得（人気順・新着順・低再生順）
+  // 1. インスタンス共通の動画マルチソース取得（人気順・新着順・低再生順、限定公開/非公開は除外）
   const videoPlans = [
     { label: '人気動画', sort: '-views', pages: 2 },
     { label: '新着動画', sort: '-publishedAt', pages: 2 },
@@ -422,7 +426,7 @@ export async function fetchInstanceCatalog({
         }
         const data = await res.json();
         const items = Array.isArray(data.data) ? data.data : [];
-        items.forEach((v) => upsertVideo(v, false));
+        items.forEach((v) => upsertVideo(v));
         if (items.length < 50) break;
         if (requestDelayMs > 0) await sleep(requestDelayMs);
       } catch (err) {
@@ -434,26 +438,7 @@ export async function fetchInstanceCatalog({
     }
   }
 
-  // 2. 自分の限定公開・非公開・ログイン限定動画を合流
-  for (let page = 0; page < 2; page++) {
-    onProgress(`ログイン限定・自分の動画を取得中... (${page + 1}/2)`);
-    try {
-      const meRes = await fetchImpl(`${origin}/api/v1/users/me/videos?count=100&start=${page * 100}`, {
-        headers,
-        referrerPolicy: 'no-referrer'
-      });
-      if (!meRes.ok) break;
-      const meData = await meRes.json();
-      const meItems = Array.isArray(meData.data) ? meData.data : [];
-      meItems.forEach((v) => upsertVideo(v, true));
-      if (meItems.length < 100) break;
-      if (requestDelayMs > 0) await sleep(requestDelayMs);
-    } catch {
-      break;
-    }
-  }
-
-  // 3. チャンネル一覧もページネーション取得
+  // 2. チャンネル一覧もページネーション取得（ソート順固定で共通化）
   for (let page = 0; page < 3; page++) {
     onProgress(`人物（チャンネル）取得中... (${page + 1}/3) / 現在 ${personMap.size}人`);
     try {

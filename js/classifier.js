@@ -98,7 +98,7 @@ export function classifyVideos(rawVideos) {
 
   const scored = rawVideos
     .map((v) => ({ ...v, score: calcVideoScore(v) }))
-    .sort((a, b) => b.score - a.score || (b.views || 0) - (a.views || 0));
+    .sort((a, b) => b.score - a.score || (b.views || 0) - (a.views || 0) || String(a.id).localeCompare(String(b.id)));
 
   const n = scored.length;
   const slots = buildRaritySlots(n);
@@ -109,8 +109,10 @@ export function classifyVideos(rawVideos) {
     no: idx + 1
   }));
 
-  // 再生回数の昇順にして分位数で5帯に分類
-  const asc = [...withRarity].sort((a, b) => (a.views || 0) - (b.views || 0) || a.score - b.score);
+  // 再生回数の昇順にして分位数で5帯に分類（同数時はID昇順で決定論的に分類）
+  const asc = [...withRarity].sort(
+    (a, b) => (a.views || 0) - (b.views || 0) || a.score - b.score || String(a.id).localeCompare(String(b.id))
+  );
   const keys = ['t0', 't1', 't2', 't3', 't4'];
   const buckets = { t0: [], t1: [], t2: [], t3: [], t4: [] };
 
@@ -212,7 +214,7 @@ export function classifyPersons(rawPersons) {
         Math.sqrt(Math.max(0, Number(p.totalViews) || 0)) * 2 +
         Math.max(0, Number(p.videoCount) || 0) * 5
     }))
-    .sort((a, b) => b.score - a.score || (b.followers || 0) - (a.followers || 0));
+    .sort((a, b) => b.score - a.score || (b.followers || 0) - (a.followers || 0) || String(a.id).localeCompare(String(b.id)));
 
   const n = scored.length;
   const slots = buildRaritySlots(n);

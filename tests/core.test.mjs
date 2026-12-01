@@ -23,6 +23,15 @@ import {
   fetchInstanceCatalog,
   ProtectedMediaLoader
 } from '../js/peertubeApi.js';
+import {
+  buildCatalogSnapshot,
+  encryptCatalogSnapshot,
+  decryptCatalogSnapshot,
+  applyCatalogSnapshot,
+  saveEncryptedCatalog,
+  loadEncryptedCatalog,
+  clearEncryptedCatalog
+} from '../js/catalogCrypto.js';
 
 function makeSampleVideos(count = 40) {
   return Array.from({ length: count }, (_, i) => ({
@@ -213,26 +222,13 @@ test('mandatory authentication enforcement, OAuth 2FA detection, and multi-sourc
     (err) => err.needsOtp === true
   );
 
-  // Multi-source fetch deduplicates UUIDs, merges /users/me/videos private videos, filters remote hosts
+  // Multi-source fetch deduplicates UUIDs, excludes unlisted(2)/private(3)/password(5), never calls /users/me/videos, and filters remote hosts
+  let calledMeVideos = false;
   const mockFetchCatalog = async (url, init) => {
     assert.equal(init.headers.Authorization, 'Bearer tok123');
     if (url.includes('/users/me/videos')) {
-      return {
-        ok: true,
-        json: async () => ({
-          data: [
-            {
-              uuid: 'priv-1',
-              name: 'My Private Clip',
-              views: 5,
-              likes: 1,
-              duration: 60,
-              privacy: { id: 3 },
-              channel: { name: 'alice_ch', displayName: 'Alice', host: 'tube.example' }
-            }
-          ]
-        })
-      };
+      calledMeVideos = true;
+      return { ok: true, json: async () => ({ data: [] }) };
     }
     if (url.includes('/api/v1/videos')) {
       return {
@@ -241,11 +237,47 @@ test('mandatory authentication enforcement, OAuth 2FA detection, and multi-sourc
           data: [
             {
               uuid: 'pub-1',
-              name: 'Local Video',
+              name: 'Local Public Video',
               views: 200,
               likes: 12,
               duration: 120,
               privacy: { id: 1 },
+              channel: { name: 'alice_ch', displayName: 'Alice', host: 'tube.example' }
+            },
+            {
+              uuid: 'int-1',
+              name: 'Local Internal Video',
+              views: 150,
+              likes: 8,
+              duration: 90,
+              privacy: { id: 4 },
+              channel: { name: 'alice_ch', displayName: 'Alice', host: 'tube.example' }
+            },
+            {
+              uuid: 'unlisted-1',
+              name: 'Unlisted Video',
+              views: 50,
+              likes: 2,
+              duration: 60,
+              privacy: { id: 2 },
+              channel: { name: 'alice_ch', displayName: 'Alice', host: 'tube.example' }
+            },
+            {
+              uuid: 'priv-1',
+              name: 'Private Video',
+              views: 5,
+              likes: 1,
+              duration: 60,
+              privacy: { id: 3 },
+              channel: { name: 'alice_ch', displayName: 'Alice', host: 'tube.example' }
+            },
+            {
+              uuid: 'pass-1',
+              name: 'Password Video',
+              views: 10,
+              likes: 1,
+              duration: 60,
+              privacy: { id: 5 },
               channel: { name: 'alice_ch', displayName: 'Alice', host: 'tube.example' }
             },
             {
@@ -283,9 +315,50 @@ test('mandatory authentication enforcement, OAuth 2FA detection, and multi-sourc
     requestDelayMs: 0
   });
 
+  assert.equal(calledMeVideos, false, '/users/me/videos must not be called for common instance pool');
   assert.equal(videos.length, 2);
-  assert.ok(videos.some((v) => v.id === 'priv-1' && v.privacy === 3));
+  assert.ok(videos.some((v) => v.id === 'pub-1' && v.privacy === 1));
+  assert.ok(videos.some((v) => v.id === 'int-1' && v.privacy === 4));
+  assert.equal(videos.some((v) => ['unlisted-1', 'priv-1', 'pass-1', 'remote-1'].includes(v.id)), false);
   assert.equal(persons.length, 2);
+});
+
+test('catalogCrypto encrypts/decrypts per-instance rank snapshots with AES-256-GCM and rejects cross-host codes', async () => {
+  const { videos, tierRanges } = classifyVideos(makeSampleVideos(20));
+  const persons = classifyPersons(makeSamplePersons(15));
+  const snap = buildCatalogSnapshot('tube.example', videos, persons, tierRanges);
+
+  const code = await encryptCatalogSnapshot('tube.example', snap);
+  assert.ok(code.startsWith('PTGC1-'));
+
+  // Round-trip on same host
+  const decoded = await decryptCatalogSnapshot('tube.example', code);
+  assert.equal(decoded.host, 'tube.example');
+  assert.deepEqual(decoded.videos['vid-1'], [videos[0].no, videos[0].rarity, videos[0].pack]);
+
+  // Cross-host decryption must fail
+  await assert.rejects(() => decryptCatalogSnapshot('other.example', code), /用ではないか、破損しています/);
+
+  // Tampered code must fail
+  const tampered = code.slice(0, -4) + 'AAAA';
+  await assert.rejects(() => decryptCatalogSnapshot('tube.example', tampered));
+
+  // applyCatalogSnapshot locks no / rarity / pack identically even if live stats changed
+  const driftedVideos = videos.map((v) => ({ ...v, no: 999, rarity: 'N', pack: 't0' }));
+  const driftedPersons = persons.map((p) => ({ ...p, no: 999, rarity: 'N', pack: 'rookie' }));
+  const applied = applyCatalogSnapshot(driftedVideos, driftedPersons, {}, decoded);
+  assert.equal(applied.applied, true);
+  assert.equal(applied.videos[0].id, videos[0].id);
+  assert.equal(applied.videos[0].rarity, videos[0].rarity);
+  assert.equal(applied.videos[0].no, videos[0].no);
+  assert.equal(applied.persons[0].rarity, persons[0].rarity);
+
+  // Storage helpers
+  const store = makeMemoryStorage();
+  saveEncryptedCatalog('tube.example', code, store);
+  assert.equal(loadEncryptedCatalog('tube.example', store), code);
+  clearEncryptedCatalog('tube.example', store);
+  assert.equal(loadEncryptedCatalog('tube.example', store), null);
 });
 
 test('extractVideoThumbCandidates supports PeerTube v7-v9 thumbnails[], thumbnailPath, previewPath, and origin host', () => {

@@ -12,7 +12,9 @@ export const RARITY_META = {
     ptDup: 100,
     nomCost: 3500,
     badgeClass: 'badge-lr',
-    beamClass: 'beam-lr'
+    beamClass: 'beam-lr',
+    dividerColor: 'linear-gradient(90deg, #ff1b6b, #ff930f, #00d9f5, #9b51e0)',
+    glowRgba: 'rgba(255, 65, 165, 0.92)'
   },
   UR: {
     label: 'UR',
@@ -21,7 +23,9 @@ export const RARITY_META = {
     ptDup: 40,
     nomCost: 1600,
     badgeClass: 'badge-ur',
-    beamClass: 'beam-ur'
+    beamClass: 'beam-ur',
+    dividerColor: 'linear-gradient(90deg, #e11d48, #f59e0b)',
+    glowRgba: 'rgba(225, 29, 72, 0.92)'
   },
   SSR: {
     label: 'SSR',
@@ -30,7 +34,9 @@ export const RARITY_META = {
     ptDup: 18,
     nomCost: 700,
     badgeClass: 'badge-ssr',
-    beamClass: 'beam-ssr'
+    beamClass: 'beam-ssr',
+    dividerColor: 'linear-gradient(90deg, #d97706, #fbbf24)',
+    glowRgba: 'rgba(245, 166, 20, 0.92)'
   },
   SR: {
     label: 'SR',
@@ -39,7 +45,9 @@ export const RARITY_META = {
     ptDup: 8,
     nomCost: 300,
     badgeClass: 'badge-sr',
-    beamClass: 'beam-sr'
+    beamClass: 'beam-sr',
+    dividerColor: '#7c3aed',
+    glowRgba: 'rgba(139, 92, 246, 0.92)'
   },
   R: {
     label: 'R',
@@ -48,7 +56,9 @@ export const RARITY_META = {
     ptDup: 4,
     nomCost: 140,
     badgeClass: 'badge-r',
-    beamClass: 'beam-r'
+    beamClass: 'beam-r',
+    dividerColor: '#2563eb',
+    glowRgba: 'rgba(59, 130, 246, 0.9)'
   },
   N: {
     label: 'N',
@@ -57,7 +67,9 @@ export const RARITY_META = {
     ptDup: 2,
     nomCost: 60,
     badgeClass: 'badge-n',
-    beamClass: 'beam-n'
+    beamClass: 'beam-n',
+    dividerColor: '#94a3b8',
+    glowRgba: 'rgba(186, 198, 214, 0.85)'
   }
 };
 
@@ -77,111 +89,30 @@ export const POINT_PULL_COSTS = {
 
 /** 動画モード用パック（全動画＋再生回数帯別5パック） */
 export const VIDEO_PACKS = [
-  {
-    id: 'all',
-    name: '全動画',
-    vol: 'ALL',
-    grad: 'linear-gradient(155deg, #18181b 0%, #3f1d2e 50%, #9f1239 100%)',
-    edge: '#271a22'
-  },
-  {
-    id: 't0',
-    name: '発掘',
-    vol: 'TIER 1',
-    grad: 'linear-gradient(155deg, #064e3b 0%, #059669 55%, #10b981 100%)',
-    edge: '#065f46'
-  },
-  {
-    id: 't1',
-    name: '隠れ名作',
-    vol: 'TIER 2',
-    grad: 'linear-gradient(155deg, #1e3a8a 0%, #2563eb 55%, #0ea5e9 100%)',
-    edge: '#1e40af'
-  },
-  {
-    id: 't2',
-    name: '注目',
-    vol: 'TIER 3',
-    grad: 'linear-gradient(155deg, #4c1d95 0%, #7c3aed 55%, #a855f7 100%)',
-    edge: '#5b21b6'
-  },
-  {
-    id: 't3',
-    name: '人気',
-    vol: 'TIER 4',
-    grad: 'linear-gradient(155deg, #9a3412 0%, #ea580c 55%, #f59e0b 100%)',
-    edge: '#c2410c'
-  },
-  {
-    id: 't4',
-    name: '殿堂',
-    vol: 'TIER 5',
-    grad: 'linear-gradient(155deg, #881337 0%, #e11d48 50%, #f59e0b 100%)',
-    edge: '#9f1239'
-  }
+  { id: 'all', name: '全動画', vol: 'ALL', sub: 'すべての再生数帯' },
+  { id: 't0', name: '発掘', vol: 'TIER 1', sub: '再生数帯 1' },
+  { id: 't1', name: '隠れ名作', vol: 'TIER 2', sub: '再生数帯 2' },
+  { id: 't2', name: '注目', vol: 'TIER 3', sub: '再生数帯 3' },
+  { id: 't3', name: '人気', vol: 'TIER 4', sub: '再生数帯 4' },
+  { id: 't4', name: '殿堂', vol: 'TIER 5', sub: '再生数帯 5' }
 ];
 
 /** 人物モード用パック（全ジャンル＋カテゴリ別5パック） */
 export const PERSON_PACKS = [
-  {
-    id: 'all',
-    name: '全ジャンル',
-    vol: 'ALL',
-    sub: 'すべてのチャンネル',
-    grad: 'linear-gradient(155deg, #18181b 0%, #312e81 50%, #be123c 100%)',
-    edge: '#27272a'
-  },
-  {
-    id: 'tech',
-    name: 'テック・解説',
-    vol: 'TECH',
-    sub: 'IT・OSS・科学・教養',
-    grad: 'linear-gradient(155deg, #0f172a 0%, #1d4ed8 55%, #06b6d4 100%)',
-    edge: '#1e3a8a'
-  },
-  {
-    id: 'ent',
-    name: 'エンタメ・創作',
-    vol: 'ENT',
-    sub: '映画・Vlog・ものづくり',
-    grad: 'linear-gradient(155deg, #7c2d12 0%, #ea580c 55%, #f59e0b 100%)',
-    edge: '#9a3412'
-  },
-  {
-    id: 'game',
-    name: 'ゲーム・配信',
-    vol: 'GAME',
-    sub: '実況・RTA・TRPG',
-    grad: 'linear-gradient(155deg, #4c1d95 0%, #7c3aed 55%, #ec4899 100%)',
-    edge: '#5b21b6'
-  },
-  {
-    id: 'music',
-    name: '音楽・アート',
-    vol: 'ART',
-    sub: 'シンセ・イラスト・写真',
-    grad: 'linear-gradient(155deg, #831843 0%, #e11d48 55%, #fb7185 100%)',
-    edge: '#9d174d'
-  },
-  {
-    id: 'rookie',
-    name: 'ルーキー・発掘',
-    vol: 'NEW',
-    sub: '新進・インディーズch',
-    grad: 'linear-gradient(155deg, #064e3b 0%, #059669 55%, #34d399 100%)',
-    edge: '#065f46'
-  }
+  { id: 'all', name: '全ジャンル', vol: 'ALL', sub: 'すべてのチャンネル' },
+  { id: 'tech', name: 'テック・解説', vol: 'TECH', sub: 'IT・OSS・科学・教養' },
+  { id: 'ent', name: 'エンタメ・創作', vol: 'ENT', sub: '映画・Vlog・ものづくり' },
+  { id: 'game', name: 'ゲーム・配信', vol: 'GAME', sub: '実況・RTA・TRPG' },
+  { id: 'music', name: '音楽・アート', vol: 'ART', sub: 'シンセ・イラスト・写真' },
+  { id: 'rookie', name: 'ルーキー・発掘', vol: 'NEW', sub: '新進・インディーズch' }
 ];
 
 /**
- * PeerTube Privacy IDs:
- * 1 = Public, 2 = Unlisted, 3 = Private, 4 = Internal (Login required), 5 = Password protected
+ * インスタンス共通公開範囲のみ対象（1=公開, 4=ログイン限定(Internal)）
+ * 限定公開(2)・非公開(3)・パスワード保護(5)は全員同一結果を保つため除外
  */
 export const PRIVACY_BADGE = {
-  2: { label: '🔑 限定公開', cls: 'privacy-unlisted' },
-  3: { label: '🔒 非公開', cls: 'privacy-private' },
-  4: { label: '🔒 ログイン限定', cls: 'privacy-internal' },
-  5: { label: '🔐 パスワード保護', cls: 'privacy-password' }
+  4: { label: '🔒 ログイン限定', cls: 'privacy-internal' }
 };
 
 export const ANIM_MODES = [
@@ -224,12 +155,12 @@ export const ACHIEVEMENTS = [
   { id: 'get_ur', title: '深紅のカリスマ', desc: 'UR以上のカードを獲得する', reward: 70, max: 1, prog: (s, v, p) => (hasAnyRarity(s, v, p, ['UR', 'LR']) ? 1 : 0) },
   { id: 'get_lr', title: 'インスタンスの伝説', desc: 'LRカードを獲得する', reward: 150, max: 1, prog: (s, v, p) => (hasAnyRarity(s, v, p, ['LR']) ? 1 : 0) },
   {
-    id: 'get_priv',
-    title: '秘密の扉を開けた',
-    desc: 'ログイン限定・限定公開・非公開動画を獲得',
-    reward: 60,
-    max: 1,
-    prog: (s, v) => (v.some((x) => x.privacy > 1 && (s.ownedVideos[x.id] || 0) > 0) ? 1 : 0)
+    id: 'fav_5',
+    title: '推しコレクター',
+    desc: 'お気に入りカードを合計5枚登録する',
+    reward: 40,
+    max: 5,
+    prog: (s) => Object.keys(s.favVideos || {}).length + Object.keys(s.favPersons || {}).length
   },
   { id: 'see_promo', title: '奇跡の逆転劇', desc: '昇格演出を目撃する', reward: 40, max: 1, prog: (s) => (s.promoSeen ? 1 : 0) },
   { id: 'showcase_9', title: 'こだわりの飾り棚', desc: '飾り棚の9枠をすべて埋める', reward: 60, max: 9, prog: (s) => s.showcase.length },
