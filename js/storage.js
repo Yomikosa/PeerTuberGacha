@@ -18,8 +18,11 @@ export function createEmptySave() {
     ownedPersons: {},
     favVideos: {},
     favPersons: {},
-    showcase: [], // [{ type: 'video' | 'person', id }] max 9
+    showcase: [], // legacy compatibility
     achievements: {},
+    activeTitle: '',
+    bestTenTotalVideo: 0,
+    bestTenTotalPerson: 0,
     history: [], // [{ type, id, title, rarity, time }]
     promoSeen: false,
     nominationUsed: false,
@@ -47,6 +50,9 @@ export function sanitizeSave(raw) {
           .slice(0, 9)
       : [],
     achievements: raw.achievements && typeof raw.achievements === 'object' ? { ...raw.achievements } : {},
+    activeTitle: typeof raw.activeTitle === 'string' ? raw.activeTitle : '',
+    bestTenTotalVideo: Math.max(0, Math.floor(Number(raw.bestTenTotalVideo) || 0)),
+    bestTenTotalPerson: Math.max(0, Math.floor(Number(raw.bestTenTotalPerson) || 0)),
     history: Array.isArray(raw.history) ? raw.history.slice(0, 100) : [],
     promoSeen: Boolean(raw.promoSeen),
     nominationUsed: Boolean(raw.nominationUsed),

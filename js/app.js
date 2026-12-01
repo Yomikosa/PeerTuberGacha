@@ -1,5 +1,5 @@
 /**
- * PeerTuberガチャ - アプリケーション状態管理・必須ログインゲート・暗号化共通ランク・イベント統合
+ * PeerTuberガチャ - アプリケーション状態管理・必須ログインゲート・スワイプ切替・イベント統合
  */
 
 import {
@@ -13,7 +13,7 @@ import {
   ANIM_MODES,
   ACHIEVEMENTS
 } from './constants.js';
-import { classifyVideos, classifyPersons, drawOne, formatCompactViews, formatCompactNum } from './classifier.js';
+import { classifyVideos, classifyPersons, drawOne } from './classifier.js';
 import {
   normalizeHost,
   isValidHost,
@@ -44,6 +44,7 @@ import {
 } from './storage.js';
 import { sfx } from './sfx.js';
 import {
+  COLLECTION_PAGE_SIZE,
   showToast,
   copyToClipboard,
   openModal,
@@ -51,15 +52,17 @@ import {
   setBannerStatus,
   getModeContext,
   getPackPool,
+  updateSoundIcon,
   renderGateSavedInstances,
   renderAllUI,
   renderCollection,
+  renderAchievements,
   playGachaTheater,
+  updateSingleRevealFavButton,
+  buildDiscordShareText,
   openDetailModal,
   updateDetailActionButtons,
-  renderCatalogModal,
   renderNominationList,
-  renderShowcaseModal,
   renderHistoryModal,
   renderWhoSearchResults,
   buildFallbackForImg
@@ -70,7 +73,7 @@ const mediaLoader = new ProtectedMediaLoader();
 const state = {
   mediaLoader,
   host: '',
-  instanceInfo: null, // { host, name, shortDescription, logoUrl, logoCandidates }
+  instanceInfo: null,
   authToken: null, // メモリ上のみ（localStorageには一切保存しない）
   authUser: null,
   gateAuthTab: 'password',
@@ -83,44 +86,25 @@ const state = {
   videos: [],
   persons: [],
   tierRanges: {},
-  encryptedCatalogCode: '',
-  catalogSource: 'live', // 'live' | 'shared'
-  pendingCatalogCode: '',
-  pendingHost: '',
   selectedVideoPack: 'all',
   selectedPersonPack: 'all',
   animModeIdx: 0,
   isAnimating: false,
   isConnecting: false,
   save: createEmptySave(),
-  colOwn: 'all',
+  colOwn: 'owned',
   colFavOnly: false,
   colRarity: 'ALL',
   colPack: 'ALL',
   colSort: 'rank',
   colSearch: '',
+  colPage: 1,
+  colFilterOpen: false,
+  achCat: 'all',
+  lastReveal: null,
   detailItem: null,
   confirmCb: null
 };
-
-function parseCatalogFromHash() {
-  try {
-    const rawHash = (window.location.hash || '').replace(/^#/, '');
-    if (!rawHash) return;
-    const params = new URLSearchParams(rawHash);
-    const code = params.get('catalog') || '';
-    const host = params.get('host') || '';
-    if (code && code.startsWith('PTGC1-')) {
-      state.pendingCatalogCode = code.trim();
-    }
-    if (host) {
-      const norm = normalizeHost(host);
-      if (isValidHost(norm)) state.pendingHost = norm;
-    }
-  } catch {
-    // Ignore malformed hash
-  }
-}
 
 function saveCurrentProgress() {
   if (!state.host) return;
@@ -130,13 +114,10 @@ function saveCurrentProgress() {
 function showLoginGate() {
   document.getElementById('app').classList.add('hidden');
   document.getElementById('login-gate').classList.remove('hidden');
-  document.getElementById('gate-catalog-notice').classList.toggle('hidden', !state.pendingCatalogCode);
   renderGateSavedInstances(getSavedInstanceSummaries());
   const prefs = loadDevicePrefs();
   const hostInput = document.getElementById('gate-host');
-  if (state.pendingHost) {
-    hostInput.value = state.pendingHost;
-  } else if (prefs.lastHost && !hostInput.value) {
+  if (prefs.lastHost && !hostInput.value) {
     hostInput.value = prefs.lastHost;
   }
   if (prefs.lastUsername && !document.getElementById('gate-auth-user').value) {
@@ -160,12 +141,11 @@ function logoutToGate() {
   state.rawPersons = [];
   state.videos = [];
   state.persons = [];
-  state.encryptedCatalogCode = '';
-  state.catalogSource = 'live';
+  state.lastReveal = null;
   mediaLoader.revokeAll();
 
   closeModal('instance-modal');
-  closeModal('catalog-modal');
+  closeModal('settings-modal');
   closeModal('gacha-overlay');
   document.getElementById('gate-auth-pass').value = '';
   document.getElementById('gate-auth-otp').value = '';
@@ -205,7 +185,26 @@ function checkAchievements() {
     saveCurrentProgress();
     sfx.playUnlock();
     const extra = newly.length > 1 ? ` ほか${newly.length - 1}件` : '';
-    showToast(`🏆 実績解除「${newly[0].title}」 +${newly[0].reward}pt${extra}`);
+    showToast(`実績解除「${newly[0].title}」 +${newly[0].reward}pt${extra}`);
+  }
+}
+
+function switchMode(nextMode, swipeDirection = null) {
+  if (state.mode === nextMode) return;
+  sfx.playTap();
+  state.mode = nextMode;
+  state.colPack = 'ALL';
+  state.colPage = 1;
+  saveDevicePrefs({ lastMode: state.mode });
+  renderAllUI(state);
+
+  if (swipeDirection) {
+    const wrap = document.getElementById('pack-3d-wrap');
+    if (wrap) {
+      wrap.classList.remove('anim-swipe-left', 'anim-swipe-right');
+      void wrap.offsetWidth;
+      wrap.classList.add(swipeDirection === 'left' ? 'anim-swipe-right' : 'anim-swipe-left');
+    }
   }
 }
 
@@ -225,67 +224,37 @@ async function applyConnectedInstance({ host, instanceInfo, token, username, loc
   let videos = classifiedVideos.videos;
   let tierRanges = classifiedVideos.tierRanges;
   let persons = classifyPersons(rawPersons);
-  let catalogSource = 'live';
-  let encryptedCode = '';
 
-  // 1. 共有URLの暗号化共通ランクコードがあれば最優先で復号＆適用
-  if (state.pendingCatalogCode) {
+  // バックグラウンドでインスタンス共通の暗号化ランク表を自動保持・適用
+  const savedCode = loadEncryptedCatalog(host);
+  if (savedCode) {
     try {
-      const snap = await decryptCatalogSnapshot(host, state.pendingCatalogCode);
+      const snap = await decryptCatalogSnapshot(host, savedCode);
       const applied = applyCatalogSnapshot(videos, persons, tierRanges, snap);
       videos = applied.videos;
       persons = applied.persons;
       tierRanges = applied.tierRanges;
-      encryptedCode = state.pendingCatalogCode;
-      catalogSource = 'shared';
-      saveEncryptedCatalog(host, encryptedCode);
-      state.pendingCatalogCode = '';
-      if (window.history && window.history.replaceState) {
-        window.history.replaceState(null, '', window.location.pathname + window.location.search);
-      }
     } catch {
-      // 別インスタンス向けコードの場合は無視して通常ルートへ
+      clearEncryptedCatalog(host);
     }
-  }
-
-  // 2. 端末に保存済みの暗号化共通ランクがあれば適用
-  if (!encryptedCode) {
-    const savedCode = loadEncryptedCatalog(host);
-    if (savedCode) {
-      try {
-        const snap = await decryptCatalogSnapshot(host, savedCode);
-        const applied = applyCatalogSnapshot(videos, persons, tierRanges, snap);
-        videos = applied.videos;
-        persons = applied.persons;
-        tierRanges = applied.tierRanges;
-        encryptedCode = savedCode;
-        catalogSource = 'shared';
-      } catch {
-        clearEncryptedCatalog(host);
-      }
-    }
-  }
-
-  // 3. 未保存なら最新の公開データから共通ランク表を暗号化して端末保存
-  if (!encryptedCode) {
+  } else {
     try {
       const snap = buildCatalogSnapshot(host, videos, persons, tierRanges);
-      encryptedCode = await encryptCatalogSnapshot(host, snap);
-      saveEncryptedCatalog(host, encryptedCode);
-      catalogSource = 'live';
+      const freshCode = await encryptCatalogSnapshot(host, snap);
+      saveEncryptedCatalog(host, freshCode);
     } catch {
-      encryptedCode = '';
+      // Non-fatal
     }
   }
 
   state.videos = videos;
   state.tierRanges = tierRanges;
   state.persons = persons;
-  state.encryptedCatalogCode = encryptedCode;
-  state.catalogSource = catalogSource;
   state.save = loadSave(host);
   state.selectedVideoPack = 'all';
   state.selectedPersonPack = 'all';
+  state.colPack = 'ALL';
+  state.colPage = 1;
 
   saveCurrentProgress();
   saveDevicePrefs({
@@ -301,7 +270,7 @@ async function applyConnectedInstance({ host, instanceInfo, token, username, loc
 }
 
 /**
- * インスタンス接続＆必須ログイン共通フロー（初回ゲート・設定モーダル両用）
+ * インスタンス接続＆必須ログイン共通フロー
  */
 async function authenticateAndConnect({
   rawHost,
@@ -394,7 +363,7 @@ async function authenticateAndConnect({
     setBannerStatus(
       statusElId,
       'success',
-      `${instanceInfo.name} に接続完了！ 共通プール 動画 ${videos.length}本 ／ 人物 ${persons.length}人`
+      `${instanceInfo.name} に接続完了！ 動画 ${videos.length}本 ／ 人物 ${persons.length}人`
     );
     showToast(`${instanceInfo.name}ガチャに接続！（動画${videos.length}本・人物${persons.length}人）`);
     return true;
@@ -426,6 +395,7 @@ async function runGacha(count, opts = {}) {
 
     const results = [];
     let totalPts = 0;
+    let totalMetric = 0;
     let bestIdx = RARITY_ORDER.length - 1;
 
     for (let i = 0; i < count; i++) {
@@ -439,6 +409,7 @@ async function runGacha(count, opts = {}) {
       const pt = isNew ? RARITY_META[item.rarity].ptNew : RARITY_META[item.rarity].ptDup;
       totalPts += pt;
       state.save.points += pt;
+      totalMetric += mode === 'video' ? Number(item.views) || 0 : Number(item.followers) || 0;
 
       const rIdx = RARITY_ORDER.indexOf(item.rarity);
       if (rIdx >= 0 && rIdx < bestIdx) bestIdx = rIdx;
@@ -457,6 +428,22 @@ async function runGacha(count, opts = {}) {
       state.save.history = state.save.history.slice(0, 100);
     }
 
+    // 10連自己ベスト判定
+    let isNewBest = false;
+    if (results.length >= 10) {
+      if (mode === 'video') {
+        if (totalMetric > (state.save.bestTenTotalVideo || 0)) {
+          state.save.bestTenTotalVideo = totalMetric;
+          isNewBest = true;
+        }
+      } else {
+        if (totalMetric > (state.save.bestTenTotalPerson || 0)) {
+          state.save.bestTenTotalPerson = totalMetric;
+          isNewBest = true;
+        }
+      }
+    }
+
     const bestRarity = RARITY_ORDER[bestIdx];
     const animMode = ANIM_MODES[state.animModeIdx].id;
     const triggerPromo =
@@ -465,11 +452,14 @@ async function runGacha(count, opts = {}) {
       Math.random() < PROMO_TRIGGER_RATE;
     if (triggerPromo) state.save.promoSeen = true;
 
+    const newCount = results.filter((r) => r.isNew).length;
+    state.lastReveal = { results, totalPts, totalMetric, newCount, bestRarity };
+
     checkAchievements();
     saveCurrentProgress();
     renderAllUI(state);
 
-    await playGachaTheater(state, { results, totalPts, bestRarity, animMode, triggerPromo });
+    await playGachaTheater(state, { results, totalPts, bestRarity, animMode, triggerPromo, totalMetric, isNewBest });
   } finally {
     state.isAnimating = false;
   }
@@ -542,7 +532,7 @@ function nominateItem(id) {
 
 function promptResetSave() {
   const label = state.instanceInfo?.name || state.host;
-  openConfirm('記録をリセット', `「${label}」の端末記録（ポイント・所持カード・実績・飾り棚）をすべて初期化しますか？`, () => {
+  openConfirm('記録をリセット', `「${label}」の端末記録（ポイント・所持カード・実績）をすべて初期化しますか？`, () => {
     state.save = createEmptySave();
     saveCurrentProgress();
     renderAllUI(state);
@@ -550,8 +540,83 @@ function promptResetSave() {
   });
 }
 
+function initPackSwipeGesture() {
+  const swipeStage = document.getElementById('pack-swipe-stage');
+  const packWrap = document.getElementById('pack-3d-wrap');
+  const packBtn = document.getElementById('main-pack-btn');
+  if (!swipeStage || !packWrap || !packBtn) return;
+
+  let startX = 0;
+  let startY = 0;
+  let dragging = false;
+  let movedHoriz = false;
+  let lastDx = 0;
+  let suppressClickUntil = 0;
+
+  swipeStage.addEventListener('pointerdown', (e) => {
+    // 矢印やモードチップのクリック時はスワイプ追跡しない
+    if (e.target.closest('.pack-swipe-arrow') || e.target.closest('.pack-swipe-indicator')) return;
+    startX = e.clientX;
+    startY = e.clientY;
+    dragging = true;
+    movedHoriz = false;
+    lastDx = 0;
+  });
+
+  swipeStage.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const dx = e.clientX - startX;
+    const dy = e.clientY - startY;
+    if (!movedHoriz && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)) {
+      movedHoriz = true;
+    }
+    if (movedHoriz) {
+      lastDx = dx;
+      packWrap.style.transition = 'none';
+      packWrap.style.transform = `translateX(${dx * 0.48}px) rotate(${dx * 0.045}deg)`;
+    }
+  });
+
+  const finishDrag = () => {
+    if (!dragging) return;
+    dragging = false;
+    packWrap.style.transition = 'transform 0.22s ease';
+    packWrap.style.transform = '';
+
+    if (movedHoriz && Math.abs(lastDx) >= 42) {
+      suppressClickUntil = Date.now() + 360;
+      const nextMode = state.mode === 'video' ? 'person' : 'video';
+      switchMode(nextMode, lastDx < 0 ? 'left' : 'right');
+    } else if (movedHoriz) {
+      suppressClickUntil = Date.now() + 200;
+    }
+    movedHoriz = false;
+    lastDx = 0;
+  };
+
+  swipeStage.addEventListener('pointerup', finishDrag);
+  swipeStage.addEventListener('pointercancel', finishDrag);
+  swipeStage.addEventListener('pointerleave', finishDrag);
+
+  packBtn.addEventListener('click', (e) => {
+    if (Date.now() < suppressClickUntil) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    runGacha(1);
+  });
+
+  document.getElementById('btn-swipe-prev').addEventListener('click', () => {
+    switchMode(state.mode === 'video' ? 'person' : 'video', 'right');
+  });
+  document.getElementById('btn-swipe-next').addEventListener('click', () => {
+    switchMode(state.mode === 'video' ? 'person' : 'video', 'left');
+  });
+}
+
 function initEvents() {
-  // 1. 保護メディア（サムネイル／アバター／インスタンスロゴ候補）エラー捕捉
+  // 1. 保護メディアエラー捕捉
   document.addEventListener(
     'error',
     (e) => {
@@ -573,7 +638,7 @@ function initEvents() {
     const py = (e.clientY - rect.top) / rect.height;
     card.style.setProperty('--glare-x', `${Math.round(px * 100)}%`);
     card.style.setProperty('--glare-y', `${Math.round(py * 100)}%`);
-    card.style.transform = `perspective(950px) rotateY(${(px - 0.5) * 14}deg) rotateX(${-(py - 0.5) * 14}deg)`;
+    card.style.transform = `perspective(950px) rotateY(${(px - 0.5) * 16}deg) rotateX(${-(py - 0.5) * 16}deg)`;
   });
   document.addEventListener(
     'pointerleave',
@@ -608,6 +673,44 @@ function initEvents() {
       return;
     }
 
+    // 図鑑ジャンル/パックピル選択
+    const colPackBtn = e.target.closest('[data-col-pack]');
+    if (colPackBtn) {
+      sfx.playTap();
+      state.colPack = colPackBtn.dataset.colPack;
+      state.colPage = 1;
+      renderCollection(state);
+      return;
+    }
+
+    // 実績カテゴリ切替
+    const achCatBtn = e.target.closest('[data-ach-cat]');
+    if (achCatBtn) {
+      sfx.playTap();
+      state.achCat = achCatBtn.dataset.achCat;
+      renderAchievements(state);
+      return;
+    }
+
+    // 実績「称号にする」切替
+    const titleBtn = e.target.closest('[data-equip-title]');
+    if (titleBtn) {
+      const achId = titleBtn.dataset.equipTitle;
+      const ach = ACHIEVEMENTS.find((a) => a.id === achId);
+      if (!ach || !state.save.achievements[achId]) return;
+      sfx.playTap();
+      if (state.save.activeTitle === achId) {
+        state.save.activeTitle = '';
+        showToast('称号を外しました');
+      } else {
+        state.save.activeTitle = achId;
+        showToast(`称号を「${ach.title}」に設定しました`);
+      }
+      saveCurrentProgress();
+      renderAchievements(state);
+      return;
+    }
+
     const detailEl = e.target.closest('[data-detail-type][data-detail-id]');
     if (detailEl) {
       openDetailModal(state, detailEl.dataset.detailType, detailEl.dataset.detailId);
@@ -636,9 +739,8 @@ function initEvents() {
   const modalIds = [
     'confirm-modal',
     'detail-modal',
-    'catalog-modal',
+    'settings-modal',
     'point-modal',
-    'showcase-modal',
     'history-modal',
     'search-modal',
     'transfer-modal',
@@ -694,7 +796,7 @@ function initEvents() {
     });
   });
 
-  // 6. トップナビ・モード切替（ボトムドックはガチャタブのみ表示）
+  // 6. トップナビ・モード切替
   document.querySelectorAll('.top-nav-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       sfx.playTap();
@@ -710,16 +812,15 @@ function initEvents() {
 
   document.querySelectorAll('.mode-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
-      if (state.mode === btn.dataset.mode) return;
-      sfx.playTap();
-      state.mode = btn.dataset.mode;
-      state.colPack = 'ALL';
-      saveDevicePrefs({ lastMode: state.mode });
-      renderAllUI(state);
+      const next = btn.dataset.mode;
+      if (!next || next === state.mode) return;
+      switchMode(next, next === 'person' ? 'left' : 'right');
     });
   });
 
-  // 7. 3D パックチルト
+  // 7. パック左右スワイプ切替 & 3Dチルト
+  initPackSwipeGesture();
+
   const packBtn = document.getElementById('main-pack-btn');
   packBtn.addEventListener('pointermove', (e) => {
     if (e.pointerType === 'touch') return;
@@ -735,7 +836,6 @@ function initEvents() {
   });
 
   // 8. ガチャ実行
-  packBtn.addEventListener('click', () => runGacha(1));
   document.getElementById('btn-pull-1').addEventListener('click', () => runGacha(1));
   document.getElementById('btn-pull-10').addEventListener('click', () => {
     if (state.save.unlockedMulti) {
@@ -756,29 +856,55 @@ function initEvents() {
         checkAchievements();
         saveCurrentProgress();
         renderAllUI(state);
-        showToast('🎉 10連ガチャを解放しました！');
+        showToast('10連ガチャを解放しました！');
       }
     );
   });
 
-  // 9. シアターオーバーレイ操作
+  // 9. シアターオーバーレイ操作（右上✕・もう1回・もう10連・お気に入り・Discord共有）
+  document.getElementById('btn-overlay-close-top').addEventListener('click', () => closeModal('gacha-overlay'));
   document.getElementById('btn-overlay-again-1').addEventListener('click', () => runGacha(1));
   document.getElementById('btn-overlay-again-10').addEventListener('click', () => runGacha(10));
-  document.getElementById('btn-overlay-close-1').addEventListener('click', () => closeModal('gacha-overlay'));
-  document.getElementById('btn-overlay-close-10').addEventListener('click', () => closeModal('gacha-overlay'));
 
-  // 10. 演出速度＆ミュート切替
+  document.getElementById('btn-single-fav').addEventListener('click', () => {
+    const res = state.lastReveal && state.lastReveal.results.length === 1 ? state.lastReveal.results[0] : null;
+    if (!res) return;
+    const favMap = res.type === 'video' ? state.save.favVideos : state.save.favPersons;
+    if (favMap[res.item.id]) delete favMap[res.item.id];
+    else favMap[res.item.id] = true;
+    sfx.playTap();
+    checkAchievements();
+    saveCurrentProgress();
+    updateSingleRevealFavButton(state);
+    renderCollection(state);
+  });
+
+  document.getElementById('btn-share-discord-1').addEventListener('click', async () => {
+    const res = state.lastReveal && state.lastReveal.results.length === 1 ? state.lastReveal.results[0] : null;
+    if (!res) return;
+    const text = buildDiscordShareText(state, { type: res.type, item: res.item });
+    await copyToClipboard(text);
+    showToast('Discord用の共有文をコピーしました！');
+  });
+
+  document.getElementById('btn-share-discord-10').addEventListener('click', async () => {
+    if (!state.lastReveal || !state.lastReveal.results.length) return;
+    const text = buildDiscordShareText(state, state.lastReveal);
+    await copyToClipboard(text);
+    showToast('Discord用の10連共有文をコピーしました！');
+  });
+
+  // 10. 演出速度＆サウンドSVGトグル
   document.getElementById('btn-anim-mode').addEventListener('click', () => {
     sfx.playTap();
     state.animModeIdx = (state.animModeIdx + 1) % ANIM_MODES.length;
     document.getElementById('anim-mode-text').textContent = ANIM_MODES[state.animModeIdx].label;
     saveDevicePrefs({ animModeIdx: state.animModeIdx });
   });
-  const soundIcon = document.getElementById('sound-icon');
-  soundIcon.textContent = sfx.enabled ? '🔊' : '🔇';
+  updateSoundIcon(sfx.enabled);
   document.getElementById('btn-sound-toggle').addEventListener('click', () => {
     const on = sfx.toggle();
-    soundIcon.textContent = on ? '🔊' : '🔇';
+    updateSoundIcon(on);
   });
 
   // 11. ポイントモーダル
@@ -826,173 +952,129 @@ function initEvents() {
     checkAchievements();
     saveCurrentProgress();
     updateDetailActionButtons(state);
+    updateSingleRevealFavButton(state);
     renderCollection(state);
-  });
-  document.getElementById('btn-detail-showcase').addEventListener('click', () => {
-    if (!state.detailItem) return;
-    const { type, id } = state.detailItem;
-    const idx = state.save.showcase.findIndex((s) => s.type === type && s.id === id);
-    if (idx >= 0) {
-      state.save.showcase.splice(idx, 1);
-      showToast('飾り棚から外しました');
-    } else {
-      if (state.save.showcase.length >= 9) {
-        showToast('飾り棚はいっぱいです（最大9枚）');
-        return;
-      }
-      state.save.showcase.push({ type, id });
-      checkAchievements();
-      showToast('飾り棚に飾りました！');
-    }
-    saveCurrentProgress();
-    updateDetailActionButtons(state);
-    renderAllUI(state);
   });
   document.getElementById('btn-detail-share').addEventListener('click', async () => {
     if (!state.detailItem) return;
     const { type, id } = state.detailItem;
     const item = (type === 'video' ? state.videos : state.persons).find((x) => x.id === id);
     if (!item) return;
-    const instTag = state.instanceInfo?.name || 'PeerTuber';
-    const text =
-      type === 'video'
-        ? `【${item.rarity}】「${item.title}」(${formatCompactViews(item.views)}) を引き当てた！\n投稿: ${item.channelName}\n#${instTag}ガチャ`
-        : `【${item.rarity}】「${item.name}」(@${item.handle}) を引き当てた！\nフォロワー: ${formatCompactNum(item.followers)}\n#${instTag}ガチャ`;
+    const text = buildDiscordShareText(state, { type, item });
     await copyToClipboard(text);
-    showToast('シェア用テキストをコピーしました！');
+    showToast('Discord用の共有文をコピーしました！');
   });
 
-  // 13. 図鑑フィルタ・ソート
+  // 13. 図鑑フィルタ・絞り込み・ページング
+  document.getElementById('btn-col-search-focus').addEventListener('click', () => {
+    document.getElementById('col-search-input').focus();
+  });
   document.querySelectorAll('.col-own-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.colOwn = btn.dataset.own;
+      state.colPage = 1;
       document.querySelectorAll('.col-own-btn').forEach((b) => b.classList.toggle('is-active', b === btn));
       renderCollection(state);
     });
   });
+  document.getElementById('btn-col-filter-toggle').addEventListener('click', (e) => {
+    state.colFilterOpen = !state.colFilterOpen;
+    e.currentTarget.classList.toggle('is-active', state.colFilterOpen);
+    document.getElementById('col-filter-drawer').classList.toggle('hidden', !state.colFilterOpen);
+  });
   document.getElementById('btn-col-fav-only').addEventListener('click', (e) => {
     state.colFavOnly = !state.colFavOnly;
+    state.colPage = 1;
     e.currentTarget.classList.toggle('is-active', state.colFavOnly);
     renderCollection(state);
   });
   document.getElementById('col-rarity-filter').addEventListener('change', (e) => {
     state.colRarity = e.target.value;
-    renderCollection(state);
-  });
-  document.getElementById('col-pack-filter').addEventListener('change', (e) => {
-    state.colPack = e.target.value;
+    state.colPage = 1;
     renderCollection(state);
   });
   document.getElementById('col-sort').addEventListener('change', (e) => {
     state.colSort = e.target.value;
+    state.colPage = 1;
     renderCollection(state);
   });
   document.getElementById('col-search-input').addEventListener('input', (e) => {
     state.colSearch = e.target.value;
+    state.colPage = 1;
     renderCollection(state);
   });
 
-  // 14. 暗号化共通ランクデータモーダル
-  document.getElementById('footer-btn-catalog').addEventListener('click', () => renderCatalogModal(state));
-  document.getElementById('btn-close-catalog').addEventListener('click', () => closeModal('catalog-modal'));
-
-  const ensureEncryptedCatalogCode = async () => {
-    if (state.encryptedCatalogCode) return state.encryptedCatalogCode;
-    const snap = buildCatalogSnapshot(state.host, state.videos, state.persons, state.tierRanges);
-    state.encryptedCatalogCode = await encryptCatalogSnapshot(state.host, snap);
-    saveEncryptedCatalog(state.host, state.encryptedCatalogCode);
-    return state.encryptedCatalogCode;
+  const getCollectionTotalPages = () => {
+    const ctx = getModeContext(state);
+    const scoped = state.colPack === 'ALL' ? ctx.list : ctx.list.filter((i) => i.pack === state.colPack);
+    const q = state.colSearch.trim().toLowerCase();
+    const count = scoped.filter((item) => {
+      if (state.colOwn === 'owned' && !(ctx.ownedMap[item.id] > 0)) return false;
+      if (state.colFavOnly && !ctx.favMap[item.id]) return false;
+      if (state.colRarity !== 'ALL' && item.rarity !== state.colRarity) return false;
+      if (ctx.isVideo) {
+        if (q && !item.title.toLowerCase().includes(q) && !item.channelName.toLowerCase().includes(q)) return false;
+      } else {
+        if (q && !item.name.toLowerCase().includes(q) && !item.handle.toLowerCase().includes(q)) return false;
+      }
+      return true;
+    }).length;
+    return Math.max(1, Math.ceil(count / COLLECTION_PAGE_SIZE));
   };
 
-  document.getElementById('btn-copy-catalog-code').addEventListener('click', async () => {
-    try {
-      const code = await ensureEncryptedCatalogCode();
-      await copyToClipboard(code);
-      showToast('🔐 暗号化共通ランクコードをコピーしました！');
-    } catch {
-      showToast('暗号化コードの生成に失敗しました');
-    }
+  document.getElementById('btn-page-first').addEventListener('click', () => {
+    state.colPage = 1;
+    renderCollection(state);
+  });
+  document.getElementById('btn-page-prev').addEventListener('click', () => {
+    state.colPage = Math.max(1, state.colPage - 1);
+    renderCollection(state);
+  });
+  document.getElementById('btn-page-next').addEventListener('click', () => {
+    state.colPage = Math.min(getCollectionTotalPages(), state.colPage + 1);
+    renderCollection(state);
+  });
+  document.getElementById('btn-page-last').addEventListener('click', () => {
+    state.colPage = getCollectionTotalPages();
+    renderCollection(state);
   });
 
-  document.getElementById('btn-copy-catalog-url').addEventListener('click', async () => {
-    try {
-      const code = await ensureEncryptedCatalogCode();
-      const base = `${window.location.origin}${window.location.pathname}`;
-      const shareUrl = `${base}#host=${encodeURIComponent(state.host)}&catalog=${encodeURIComponent(code)}`;
-      await copyToClipboard(shareUrl);
-      showToast('🔗 共通ランク共有URLをコピーしました！');
-    } catch {
-      showToast('共有URLの生成に失敗しました');
-    }
-  });
-
-  document.getElementById('btn-import-catalog').addEventListener('click', async () => {
-    const raw = document.getElementById('catalog-input').value.trim();
-    if (!raw) {
-      showToast('暗号化コード（PTGC1-...）を入力してください');
-      return;
-    }
-    try {
-      const snap = await decryptCatalogSnapshot(state.host, raw);
-      const applied = applyCatalogSnapshot(state.videos, state.persons, state.tierRanges, snap);
-      state.videos = applied.videos;
-      state.persons = applied.persons;
-      state.tierRanges = applied.tierRanges;
-      state.encryptedCatalogCode = raw;
-      state.catalogSource = 'shared';
-      saveEncryptedCatalog(state.host, raw);
-      renderAllUI(state);
-      closeModal('catalog-modal');
-      showToast('🔐 共通ランクデータを復号・適用しました！');
-    } catch (err) {
-      showToast(err.message || '復号に失敗しました');
-    }
-  });
-
-  document.getElementById('btn-reset-catalog').addEventListener('click', async () => {
-    try {
-      clearEncryptedCatalog(state.host);
-      const classifiedVideos = classifyVideos(state.rawVideos);
-      state.videos = classifiedVideos.videos;
-      state.tierRanges = classifiedVideos.tierRanges;
-      state.persons = classifyPersons(state.rawPersons);
-      const snap = buildCatalogSnapshot(state.host, state.videos, state.persons, state.tierRanges);
-      state.encryptedCatalogCode = await encryptCatalogSnapshot(state.host, snap);
-      state.catalogSource = 'live';
-      saveEncryptedCatalog(state.host, state.encryptedCatalogCode);
-      renderAllUI(state);
-      renderCatalogModal(state);
-      showToast('最新の公開データから共通ランクを再生成しました');
-    } catch {
-      showToast('再生成に失敗しました');
-    }
-  });
-
-  // 15. 飾り棚・履歴・検索・引き継ぎ・リセット
-  const openShowcase = () => renderShowcaseModal(state);
-  const openHistory = () => renderHistoryModal(state);
-  const openSearch = () => {
-    document.getElementById('who-search-input').value = '';
-    renderWhoSearchResults(state, '');
-    openModal('search-modal');
-  };
+  // 14. 履歴・検索・設定モーダル（記録の引き継ぎ / 接続設定・切替 / 記録をリセット）
   const openTransfer = () => {
     document.getElementById('transfer-input').value = '';
     openModal('transfer-modal');
   };
+  const openInstanceModal = () => {
+    setBannerStatus('instance-status', '', '');
+    openModal('instance-modal');
+  };
 
-  document.getElementById('btn-open-showcase').addEventListener('click', openShowcase);
-  document.getElementById('footer-btn-showcase').addEventListener('click', openShowcase);
-  document.getElementById('btn-close-showcase').addEventListener('click', () => closeModal('showcase-modal'));
-
-  document.getElementById('btn-open-history').addEventListener('click', openHistory);
+  document.getElementById('btn-open-history').addEventListener('click', () => renderHistoryModal(state));
   document.getElementById('btn-close-history').addEventListener('click', () => closeModal('history-modal'));
 
-  document.getElementById('footer-btn-search').addEventListener('click', openSearch);
+  document.getElementById('footer-btn-search').addEventListener('click', () => {
+    document.getElementById('who-search-input').value = '';
+    renderWhoSearchResults(state, '');
+    openModal('search-modal');
+  });
   document.getElementById('btn-close-search').addEventListener('click', () => closeModal('search-modal'));
   document.getElementById('who-search-input').addEventListener('input', (e) => renderWhoSearchResults(state, e.target.value));
 
-  document.getElementById('footer-btn-transfer').addEventListener('click', openTransfer);
+  document.getElementById('footer-btn-settings').addEventListener('click', () => openModal('settings-modal'));
+  document.getElementById('btn-close-settings').addEventListener('click', () => closeModal('settings-modal'));
+  document.getElementById('btn-settings-transfer').addEventListener('click', () => {
+    closeModal('settings-modal');
+    openTransfer();
+  });
+  document.getElementById('btn-settings-instance').addEventListener('click', () => {
+    closeModal('settings-modal');
+    openInstanceModal();
+  });
+  document.getElementById('btn-settings-reset').addEventListener('click', () => {
+    closeModal('settings-modal');
+    promptResetSave();
+  });
+
   document.getElementById('btn-close-transfer').addEventListener('click', () => closeModal('transfer-modal'));
   document.getElementById('btn-copy-transfer').addEventListener('click', async () => {
     try {
@@ -1021,15 +1103,8 @@ function initEvents() {
     }
   });
 
-  document.getElementById('footer-btn-reset').addEventListener('click', promptResetSave);
-
-  // 16. インスタンス設定・切替・ログアウトモーダル
-  const openInstanceModal = () => {
-    setBannerStatus('instance-status', '', '');
-    openModal('instance-modal');
-  };
+  // 15. インスタンス設定・切替・ログアウトモーダル
   document.getElementById('btn-open-instance').addEventListener('click', openInstanceModal);
-  document.getElementById('footer-btn-instance').addEventListener('click', openInstanceModal);
   document.getElementById('btn-close-instance').addEventListener('click', () => closeModal('instance-modal'));
 
   document.querySelectorAll('.auth-tab-btn:not(.gate-auth-tab)').forEach((btn) => {
@@ -1087,7 +1162,7 @@ function initEvents() {
 
   document.getElementById('btn-logout-auth').addEventListener('click', logoutToGate);
 
-  // 17. 確認モーダル
+  // 16. 確認モーダル
   document.getElementById('btn-confirm-cancel').addEventListener('click', () => closeModal('confirm-modal'));
   document.getElementById('btn-confirm-ok').addEventListener('click', () => {
     const cb = state.confirmCb;
@@ -1096,15 +1171,14 @@ function initEvents() {
     if (cb) cb();
   });
 
-  // 18. ページ離脱時にも端末データを確実に保存
+  // 17. ページ離脱時にも端末データを確実に保存
   window.addEventListener('beforeunload', () => {
     if (state.host) saveCurrentProgress();
   });
 }
 
-// 起動：URLハッシュの暗号化ランクコード＆端末設定を復元し、必須ログインゲートから開始
+// 起動：端末設定を復元し、必須ログインゲートから開始
 window.addEventListener('DOMContentLoaded', () => {
-  parseCatalogFromHash();
   const prefs = loadDevicePrefs();
   state.animModeIdx = Math.min(Math.max(0, prefs.animModeIdx || 0), ANIM_MODES.length - 1);
   state.mode = prefs.lastMode || 'video';

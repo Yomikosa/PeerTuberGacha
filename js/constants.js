@@ -14,6 +14,7 @@ export const RARITY_META = {
     badgeClass: 'badge-lr',
     beamClass: 'beam-lr',
     dividerColor: 'linear-gradient(90deg, #ff1b6b, #ff930f, #00d9f5, #9b51e0)',
+    barColor: 'linear-gradient(90deg, #ff1b6b, #fbbf24, #06b6d4)',
     glowRgba: 'rgba(255, 65, 165, 0.92)'
   },
   UR: {
@@ -25,6 +26,7 @@ export const RARITY_META = {
     badgeClass: 'badge-ur',
     beamClass: 'beam-ur',
     dividerColor: 'linear-gradient(90deg, #e11d48, #f59e0b)',
+    barColor: '#e11d48',
     glowRgba: 'rgba(225, 29, 72, 0.92)'
   },
   SSR: {
@@ -36,6 +38,7 @@ export const RARITY_META = {
     badgeClass: 'badge-ssr',
     beamClass: 'beam-ssr',
     dividerColor: 'linear-gradient(90deg, #d97706, #fbbf24)',
+    barColor: '#d97706',
     glowRgba: 'rgba(245, 166, 20, 0.92)'
   },
   SR: {
@@ -47,6 +50,7 @@ export const RARITY_META = {
     badgeClass: 'badge-sr',
     beamClass: 'beam-sr',
     dividerColor: '#7c3aed',
+    barColor: '#7c3aed',
     glowRgba: 'rgba(139, 92, 246, 0.92)'
   },
   R: {
@@ -58,6 +62,7 @@ export const RARITY_META = {
     badgeClass: 'badge-r',
     beamClass: 'beam-r',
     dividerColor: '#2563eb',
+    barColor: '#2563eb',
     glowRgba: 'rgba(59, 130, 246, 0.9)'
   },
   N: {
@@ -69,11 +74,13 @@ export const RARITY_META = {
     badgeClass: 'badge-n',
     beamClass: 'beam-n',
     dividerColor: '#94a3b8',
+    barColor: '#94a3b8',
     glowRgba: 'rgba(186, 198, 214, 0.85)'
   }
 };
 
 export const HIGH_RARITIES = ['SR', 'SSR', 'UR', 'LR'];
+export const CONFETTI_RARITIES = ['SSR', 'UR', 'LR'];
 export const PROMO_ELIGIBLE_RARITIES = ['SSR', 'UR', 'LR'];
 export const PROMO_TRIGGER_RATE = 0.4; // 約40%で逆転昇格演出
 
@@ -109,10 +116,9 @@ export const PERSON_PACKS = [
 
 /**
  * インスタンス共通公開範囲のみ対象（1=公開, 4=ログイン限定(Internal)）
- * 限定公開(2)・非公開(3)・パスワード保護(5)は全員同一結果を保つため除外
  */
 export const PRIVACY_BADGE = {
-  4: { label: '🔒 ログイン限定', cls: 'privacy-internal' }
+  4: { label: 'ログイン限定', cls: 'privacy-internal' }
 };
 
 export const ANIM_MODES = [
@@ -128,11 +134,25 @@ export const PRESET_INSTANCES = [
   { host: 'framatube.org', note: 'Framasoft / FOSS' }
 ];
 
+export const ACHIEVEMENT_CATEGORIES = [
+  { id: 'all', label: 'すべて' },
+  { id: 'core', label: '王道' },
+  { id: 'rarity', label: '引き運' },
+  { id: 'collection', label: '図鑑' },
+  { id: 'play', label: '開拓・行動' }
+];
+
 function hasAnyRarity(save, videos, persons, targets) {
   return (
     videos.some((v) => (save.ownedVideos[v.id] || 0) > 0 && targets.includes(v.rarity)) ||
     persons.some((p) => (save.ownedPersons[p.id] || 0) > 0 && targets.includes(p.rarity))
   );
+}
+
+function countTotalOwned(save) {
+  const v = Object.values(save.ownedVideos || {}).filter((n) => n > 0).length;
+  const p = Object.values(save.ownedPersons || {}).filter((n) => n > 0).length;
+  return v + p;
 }
 
 function calcPct(ownedMap, list) {
@@ -141,35 +161,26 @@ function calcPct(ownedMap, list) {
   return Math.floor((cnt / list.length) * 100);
 }
 
-/** 18種の実績ミッション（動画・人物モード統合管理） */
+/** 18種の実績ミッション（カテゴリ分類＆称号対応） */
 export const ACHIEVEMENTS = [
-  { id: 'first_pull', title: 'はじめての開封', desc: 'ガチャを1回引く', reward: 20, max: 1, prog: (s) => s.totalPulls },
-  { id: 'pull_10', title: 'パック開封の虜', desc: '累計10回ガチャを引く', reward: 30, max: 10, prog: (s) => s.totalPulls },
-  { id: 'pull_50', title: 'フェディバース探検家', desc: '累計50回ガチャを引く', reward: 50, max: 50, prog: (s) => s.totalPulls },
-  { id: 'pull_100', title: '百戦錬磨のコレクター', desc: '累計100回ガチャを引く', reward: 80, max: 100, prog: (s) => s.totalPulls },
-  { id: 'unlock_10', title: '10連解禁！', desc: '10連ガチャを解放する', reward: 30, max: 1, prog: (s) => (s.unlockedMulti ? 1 : 0) },
-  { id: 'unlock_vpack', title: '再生数帯パック開拓', desc: '動画パックを1つ解放する', reward: 30, max: 1, prog: (s) => s.unlockedVideoPacks.length },
-  { id: 'unlock_ppack', title: '人物ジャンル開拓', desc: '人物パックを1つ解放する', reward: 30, max: 1, prog: (s) => s.unlockedPersonPacks.length },
-  { id: 'get_sr', title: '紫の輝き', desc: 'SR以上のカードを獲得する', reward: 20, max: 1, prog: (s, v, p) => (hasAnyRarity(s, v, p, ['SR', 'SSR', 'UR', 'LR']) ? 1 : 0) },
-  { id: 'get_ssr', title: '黄金の輝き', desc: 'SSR以上のカードを獲得する', reward: 40, max: 1, prog: (s, v, p) => (hasAnyRarity(s, v, p, ['SSR', 'UR', 'LR']) ? 1 : 0) },
-  { id: 'get_ur', title: '深紅のカリスマ', desc: 'UR以上のカードを獲得する', reward: 70, max: 1, prog: (s, v, p) => (hasAnyRarity(s, v, p, ['UR', 'LR']) ? 1 : 0) },
-  { id: 'get_lr', title: 'インスタンスの伝説', desc: 'LRカードを獲得する', reward: 150, max: 1, prog: (s, v, p) => (hasAnyRarity(s, v, p, ['LR']) ? 1 : 0) },
-  {
-    id: 'fav_5',
-    title: '推しコレクター',
-    desc: 'お気に入りカードを合計5枚登録する',
-    reward: 40,
-    max: 5,
-    prog: (s) => Object.keys(s.favVideos || {}).length + Object.keys(s.favPersons || {}).length
-  },
-  { id: 'see_promo', title: '奇跡の逆転劇', desc: '昇格演出を目撃する', reward: 40, max: 1, prog: (s) => (s.promoSeen ? 1 : 0) },
-  { id: 'showcase_9', title: 'こだわりの飾り棚', desc: '飾り棚の9枠をすべて埋める', reward: 60, max: 9, prog: (s) => s.showcase.length },
-  { id: 'use_nom', title: '推しを指名交換', desc: '指名交換でカードを獲得する', reward: 30, max: 1, prog: (s) => (s.nominationUsed ? 1 : 0) },
-  { id: 'v_col_50', title: '動画図鑑50%達成', desc: '動画図鑑を50%以上埋める', reward: 80, max: 50, prog: (s, v) => calcPct(s.ownedVideos, v) },
-  { id: 'p_col_50', title: '人物図鑑50%達成', desc: '人物図鑑を50%以上埋める', reward: 80, max: 50, prog: (s, v, p) => calcPct(s.ownedPersons, p) },
+  { id: 'first_pull', cat: 'core', title: 'はじめの一歩', desc: 'ガチャを1回引く', reward: 20, max: 1, prog: (s) => s.totalPulls },
+  { id: 'pull_10', cat: 'core', title: 'パック開封の虜', desc: '合計10回ガチャを引く', reward: 30, max: 10, prog: (s) => s.totalPulls },
+  { id: 'pull_50', cat: 'core', title: 'フェディバース探検家', desc: '合計50回ガチャを引く', reward: 50, max: 50, prog: (s) => s.totalPulls },
+  { id: 'pull_100', cat: 'core', title: '常連コレクター', desc: '合計100回ガチャを引く', reward: 80, max: 100, prog: (s) => s.totalPulls },
+
+  { id: 'get_sr', cat: 'rarity', title: 'キラキラ', desc: '初めてSR以上のカードを手に入れる', reward: 20, max: 1, prog: (s, v, p) => (hasAnyRarity(s, v, p, ['SR', 'SSR', 'UR', 'LR']) ? 1 : 0) },
+  { id: 'get_ssr', cat: 'rarity', title: '金色の衝撃', desc: '初めてSSR以上のカードを手に入れる', reward: 40, max: 1, prog: (s, v, p) => (hasAnyRarity(s, v, p, ['SSR', 'UR', 'LR']) ? 1 : 0) },
+  { id: 'get_ur', cat: 'rarity', title: '真紅の衝撃', desc: '初めてUR以上のカードを手に入れる', reward: 70, max: 1, prog: (s, v, p) => (hasAnyRarity(s, v, p, ['UR', 'LR']) ? 1 : 0) },
+  { id: 'get_lr', cat: 'rarity', title: '伝説との遭遇', desc: '初めてLRカードを手に入れる', reward: 150, max: 1, prog: (s, v, p) => (hasAnyRarity(s, v, p, ['LR']) ? 1 : 0) },
+  { id: 'see_promo', cat: 'rarity', title: '奇跡の逆転劇', desc: '昇格演出を目撃する', reward: 40, max: 1, prog: (s) => (s.promoSeen ? 1 : 0) },
+
+  { id: 'col_20', cat: 'collection', title: 'コレクター見習い', desc: '動画・人物あわせて20種集める', reward: 40, max: 20, prog: (s) => countTotalOwned(s) },
+  { id: 'v_col_50', cat: 'collection', title: '動画図鑑50%達成', desc: '動画図鑑を50%以上埋める', reward: 80, max: 50, prog: (s, v) => calcPct(s.ownedVideos, v) },
+  { id: 'p_col_50', cat: 'collection', title: '人物図鑑50%達成', desc: '人物図鑑を50%以上埋める', reward: 80, max: 50, prog: (s, v, p) => calcPct(s.ownedPersons, p) },
   {
     id: 'all_100',
-    title: '完全コンプリート',
+    cat: 'collection',
+    title: '全員集合',
     desc: '動画・人物図鑑をどちらも100%にする',
     reward: 200,
     max: 100,
@@ -179,5 +190,19 @@ export const ACHIEVEMENTS = [
       if (!p.length) return calcPct(s.ownedVideos, v);
       return Math.min(calcPct(s.ownedVideos, v), calcPct(s.ownedPersons, p));
     }
-  }
+  },
+
+  { id: 'unlock_10', cat: 'play', title: '10連解禁', desc: '10連ガチャを解放する', reward: 30, max: 1, prog: (s) => (s.unlockedMulti ? 1 : 0) },
+  { id: 'unlock_vpack', cat: 'play', title: '再生数帯開拓', desc: '動画パックを1つ解放する', reward: 30, max: 1, prog: (s) => s.unlockedVideoPacks.length },
+  { id: 'unlock_ppack', cat: 'play', title: 'ジャンル開拓', desc: '人物パックを1つ解放する', reward: 30, max: 1, prog: (s) => s.unlockedPersonPacks.length },
+  {
+    id: 'fav_5',
+    cat: 'play',
+    title: '推しコレクター',
+    desc: 'お気に入りを合計5枚登録する',
+    reward: 40,
+    max: 5,
+    prog: (s) => Object.keys(s.favVideos || {}).length + Object.keys(s.favPersons || {}).length
+  },
+  { id: 'use_nom', cat: 'play', title: '推しを指名交換', desc: '指名交換でカードを獲得する', reward: 30, max: 1, prog: (s) => (s.nominationUsed ? 1 : 0) }
 ];

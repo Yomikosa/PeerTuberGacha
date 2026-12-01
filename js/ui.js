@@ -1,16 +1,19 @@
 /**
- * PeerTuberガチャ - UIレンダリング・TCGカード・カードウォール・3フェーズ開封シアター演出
+ * PeerTuberガチャ - UIレンダリング・TCGカード・図鑑・実績・3フェーズ開封シアター演出
  */
 
 import {
+  RARITY_ORDER,
   RARITY_META,
   VIDEO_PACKS,
   PERSON_PACKS,
   PRIVACY_BADGE,
   PACK_UNLOCK_COST,
   MULTI_UNLOCK_COST,
+  ACHIEVEMENT_CATEGORIES,
   ACHIEVEMENTS,
-  HIGH_RARITIES
+  HIGH_RARITIES,
+  CONFETTI_RARITIES
 } from './constants.js';
 import { escapeXml, makeThumbSvg, makeAvatarSvg, makeInstanceLogoSvg } from './mediaFallback.js';
 import { formatCompactViews, formatCompactNum, formatDuration } from './classifier.js';
@@ -18,6 +21,7 @@ import { sfx } from './sfx.js';
 import { GachaParticles } from './particles.js';
 
 export const esc = escapeXml;
+export const COLLECTION_PAGE_SIZE = 60;
 
 export function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -121,7 +125,7 @@ export function getPackPool(state, packId, mode = state.mode) {
 }
 
 /**
- * Screenshot 1 の下部ビッグ数値表示（例: 64.5 + 万人 / 12.4 + 万回）用フォーマッタ
+ * 数値＋単位フォーマッタ（例: 64.5 + 万人 / 12.4 + 万回）
  */
 export function formatHeroMetric(num, isVideo) {
   const n = Math.max(0, Number(num) || 0);
@@ -159,9 +163,6 @@ function mediaImgAttrs(state, { url, candidates = [], kind, title, tag = '', vid
   return parts.join(' ');
 }
 
-/**
- * インスタンスロゴ<img>へ候補URLとフォールバック属性をセット
- */
 function applyInstanceLogoToImg(imgEl, instanceInfo, state = null) {
   if (!imgEl || !instanceInfo) return;
   const candidates = instanceInfo.logoCandidates || [];
@@ -177,6 +178,13 @@ function applyInstanceLogoToImg(imgEl, instanceInfo, state = null) {
   imgEl.dataset.mediaTitle = instanceInfo.name || instanceInfo.host || 'PeerTube';
   imgEl.alt = `${instanceInfo.name || 'PeerTube'} ロゴ`;
   imgEl.src = cached || firstUrl;
+}
+
+export function updateSoundIcon(enabled) {
+  const onEl = document.getElementById('sound-icon-on');
+  const offEl = document.getElementById('sound-icon-off');
+  if (onEl) onEl.classList.toggle('hidden', !enabled);
+  if (offEl) offEl.classList.toggle('hidden', enabled);
 }
 
 /**
@@ -210,7 +218,7 @@ export function renderGateSavedInstances(summaries) {
           </div>
           <div style="text-align:right;flex-shrink:0;">
             <div class="list-row-title tabular" style="color:var(--accent-red);">${(s.points || 0).toLocaleString('ja-JP')}pt</div>
-            <div class="list-row-sub tabular">${s.totalPulls || 0}回・🎬${s.ownedVideosCount || 0} / 👤${s.ownedPersonsCount || 0}</div>
+            <div class="list-row-sub tabular">${s.totalPulls || 0}回・動画${s.ownedVideosCount || 0} / 人物${s.ownedPersonsCount || 0}</div>
           </div>
         </button>
       `;
@@ -231,7 +239,7 @@ function formatSavedTime(iso) {
 let lastWallKey = '';
 
 /**
- * Screenshot 3 の斜め3段スクロール・ぼかしカードウォールを構築
+ * 斜め3段スクロール・ぼかしカードウォール
  */
 export function renderCardWall(state) {
   const container = document.getElementById('card-wall-backdrop');
@@ -287,13 +295,13 @@ export function renderCardWall(state) {
 }
 
 /**
- * Screenshot 1 忠実デザインのTCGカードレンダラー（フルサイズ＆コンパクト兼用）
+ * フルサイズTCGカード（単発開封＆カード詳細モーダル）
  */
 export function renderTcgCard(
   state,
   type,
   item,
-  { compact = false, isNew = false, showCount = false, isFav = false, flipAnim = false, tilt = false, lazy = false } = {}
+  { isNew = false, showCount = false, isFav = false, flipAnim = false, revealedFloat = false, tilt = false, lazy = false } = {}
 ) {
   const isVideo = type === 'video';
   const inst = state.instanceInfo || { host: state.host, name: state.host || 'PeerTube', logoUrl: '', logoCandidates: [] };
@@ -302,9 +310,9 @@ export function renderTcgCard(
   const meta = RARITY_META[item.rarity] || RARITY_META.N;
   const isHigh = HIGH_RARITIES.includes(item.rarity);
   const listTotal = isVideo ? state.videos.length : state.persons.length;
-  const padDigits = Math.max(3, String(listTotal).length);
+  const padDigits = Math.max(5, String(listTotal).length);
   const noStr = String(item.no || 0).padStart(padDigits, '0');
-  const totalStr = String(listTotal).padStart(padDigits, '0');
+  const totalStr = String(listTotal);
 
   const ownedCnt = isVideo ? state.save.ownedVideos[item.id] || 0 : state.save.ownedPersons[item.id] || 0;
 
@@ -331,7 +339,7 @@ export function renderTcgCard(
     handle = item.channelHandle || item.channelName || 'video';
     desc = item.description || `${item.channelName} による投稿動画。`;
     metric = formatHeroMetric(item.views, true);
-    metricLabelHtml = compact ? '再生回数' : '動画<br />再生回数';
+    metricLabelHtml = '動画<br />再生回数';
     artImgAttrs = mediaImgAttrs(state, {
       url: item.thumbnailUrl,
       candidates: item.thumbnailCandidates,
@@ -340,7 +348,7 @@ export function renderTcgCard(
       tag: item.rarity,
       videoId: item.id
     });
-    privHtml = privacyBadgeHtml(item.privacy, compact);
+    privHtml = privacyBadgeHtml(item.privacy, false);
   } else {
     const catDef = PERSON_PACKS.find((p) => p.id === item.pack) || PERSON_PACKS[0];
     title = item.name;
@@ -348,7 +356,7 @@ export function renderTcgCard(
     handle = item.handle || 'channel';
     desc = item.description || `${catDef.name}の動画を投稿しているチャンネル。`;
     metric = formatHeroMetric(item.followers, false);
-    metricLabelHtml = compact ? 'フォロワー' : 'チャンネル<br />フォロワー数';
+    metricLabelHtml = 'チャンネル<br />フォロワー数';
     artImgAttrs = mediaImgAttrs(state, {
       url: item.avatarUrl,
       candidates: item.avatarCandidates,
@@ -366,9 +374,8 @@ export function renderTcgCard(
 
   const classes = [
     'tcg-card',
-    compact ? 'tcg-card-sm' : '',
     tilt ? 'holo-tilt-card' : '',
-    flipAnim ? 'anim-flip' : '',
+    revealedFloat ? 'tcg-card-revealed' : flipAnim ? 'anim-flip' : '',
     `rarity-${item.rarity}`,
     isHigh ? 'card-shine' : ''
   ]
@@ -396,7 +403,7 @@ export function renderTcgCard(
           <span class="tcg-meta-handle truncate">@${esc(handle)}</span>
         </div>
 
-        ${compact ? '' : `<p class="tcg-desc line-clamp-2">${esc(desc)}</p>`}
+        <p class="tcg-desc line-clamp-2">${esc(desc)}</p>
 
         <div class="tcg-divider" style="background:${meta.dividerColor};"></div>
 
@@ -421,6 +428,67 @@ export function renderTcgCard(
 }
 
 /**
+ * ミニTCGカード（図鑑6列＆10連5×2グリッド — スクリーンショット 18.34.43 & 18.40.11 準拠）
+ */
+export function renderMiniTcgCard(state, type, item, { isNew = false, isFav = false, lazy = false } = {}) {
+  const isVideo = type === 'video';
+  const inst = state.instanceInfo || { host: state.host, name: state.host || 'PeerTube', logoUrl: '', logoCandidates: [] };
+  const logoSrc = inst.logoUrl || makeInstanceLogoSvg(inst.name);
+  const meta = RARITY_META[item.rarity] || RARITY_META.N;
+  const isHigh = ['SSR', 'UR', 'LR'].includes(item.rarity);
+  const listTotal = isVideo ? state.videos.length : state.persons.length;
+  const padDigits = Math.max(5, String(listTotal).length);
+  const noStr = String(item.no || 0).padStart(padDigits, '0');
+
+  const title = isVideo ? item.title : item.name;
+  const metric = formatHeroMetric(isVideo ? item.views : item.followers, isVideo);
+
+  const artImgAttrs = isVideo
+    ? mediaImgAttrs(state, {
+        url: item.thumbnailUrl,
+        candidates: item.thumbnailCandidates,
+        kind: 'video',
+        title: item.title,
+        tag: item.rarity,
+        videoId: item.id
+      })
+    : mediaImgAttrs(state, {
+        url: item.avatarUrl,
+        candidates: item.avatarCandidates,
+        kind: 'person',
+        title: item.name
+      });
+
+  const footerLogoAttrs = mediaImgAttrs(state, {
+    url: logoSrc,
+    candidates: inst.logoCandidates,
+    kind: 'logo',
+    title: inst.name
+  });
+
+  return `
+    <div data-detail-type="${type}" data-detail-id="${esc(item.id)}" class="mini-tcg rarity-${item.rarity} ${isHigh ? 'card-shine' : ''}" style="height:100%;">
+      <div class="mini-tcg-inner">
+        <div class="mini-tcg-title truncate">${esc(title)}</div>
+        <div class="mini-tcg-art ${isVideo ? 'mini-tcg-art-video' : 'mini-tcg-art-person'}">
+          <img ${artImgAttrs} alt="${esc(title)}" ${lazy ? 'loading="lazy"' : ''} class="tcg-art-img" />
+          ${isNew ? '<span class="mini-tcg-new">NEW</span>' : ''}
+          ${isFav ? '<span class="mini-tcg-fav" aria-label="お気に入り">♥</span>' : ''}
+        </div>
+        <div class="mini-tcg-stat-row">
+          <span class="mini-tcg-badge ${meta.badgeClass}">${item.rarity}</span>
+          <span class="mini-tcg-val tabular">${metric.numStr}${metric.unit}</span>
+        </div>
+      </div>
+      <div class="mini-tcg-foot">
+        <img ${footerLogoAttrs} alt="" class="mini-tcg-logo" />
+        <span class="tabular">No.${noStr}</span>
+      </div>
+    </div>
+  `;
+}
+
+/**
  * メインUI全体を再描画
  */
 export function renderAllUI(state) {
@@ -428,7 +496,6 @@ export function renderAllUI(state) {
   const inst = state.instanceInfo || { host: state.host, name: state.host || 'PeerTube', logoCandidates: [] };
   const brandTitle = `${inst.name}ガチャ`;
 
-  // 左上ブランド＆パックを「[インスタンスロゴ](インスタンス名)ガチャ」に反映
   document.title = `${brandTitle}｜無料カードガチャ`;
   document.getElementById('header-brand-name').textContent = brandTitle;
   document.getElementById('pack-brand-title').textContent = brandTitle;
@@ -443,17 +510,20 @@ export function renderAllUI(state) {
   document.getElementById('header-points').textContent = state.save.points.toLocaleString('ja-JP');
   document.getElementById('header-pt-dot').classList.toggle('hidden', state.save.points < 40);
 
-  // Mode buttons (gacha & collection tabs)
+  // Sync mode chips & swipe dots
   document.querySelectorAll('.mode-btn').forEach((btn) => {
     const active = btn.dataset.mode === state.mode;
     btn.classList.toggle('is-active', active);
     btn.setAttribute('aria-selected', String(active));
   });
+  document.getElementById('swipe-dot-video').classList.toggle('is-active', ctx.isVideo);
+  document.getElementById('swipe-dot-person').classList.toggle('is-active', !ctx.isVideo);
 
-  // Lead copy
+  // Lead copy & search button label
   document.getElementById('gacha-lead-copy').innerHTML = ctx.isVideo
     ? `パックを開けると <strong>${esc(inst.name)}</strong> の実在動画がカードで出てくる。再生数が多いほどレア。何回引いても無料。`
     : `パックを開けると <strong>${esc(inst.name)}</strong> のチャンネルがカードで出てくる。人気チャンネルほどレア。何回引いても無料。`;
+  document.getElementById('footer-btn-search').textContent = ctx.isVideo ? 'この動画いる？ 検索' : 'この人いる？ 検索';
 
   renderPackPills(state);
   renderCardWall(state);
@@ -465,8 +535,8 @@ export function renderAllUI(state) {
   const ownedCnt = pool.filter((x) => (ctx.ownedMap[x.id] || 0) > 0).length;
   const pct = pool.length ? Math.round((ownedCnt / pool.length) * 100) : 0;
 
-  const packSubLabel = ctx.isVideo && pDef.id !== 'all' ? `${pDef.name}・${state.tierRanges[pDef.id] || ''}` : pDef.name;
-  document.getElementById('pack-subtag').textContent = packSubLabel;
+  const modePrefix = ctx.isVideo ? '動画ガチャ' : '人物ガチャ';
+  document.getElementById('pack-subtag').textContent = `${modePrefix}・${pDef.name}`;
 
   document.getElementById('pack-progress-name').textContent = `${pDef.name}パック`;
   document.getElementById('pack-progress-count').textContent = `${ownedCnt} / ${pool.length}${ctx.unit}`;
@@ -485,27 +555,9 @@ export function renderAllUI(state) {
     btn10Sub.classList.remove('hidden');
   }
 
-  // Save & encrypted catalog status badge
+  // Save status
   const savedTime = formatSavedTime(state.save.lastSavedAt);
-  document.getElementById('footer-save-status').textContent = `💾 端末に自動保存済 (${savedTime})`;
-  const catStatusEl = document.getElementById('footer-catalog-status');
-  if (catStatusEl) {
-    catStatusEl.textContent = state.catalogSource === 'shared' ? '・🔐 共有暗号化ランク適用中' : '・🔐 インスタンス共通ランク';
-  }
-
-  // Showcase badge & collection filters
-  document.getElementById('showcase-count-badge').textContent = `${state.save.showcase.length}/9`;
-
-  const pf = document.getElementById('col-pack-filter');
-  const curPack = state.colPack;
-  pf.innerHTML =
-    '<option value="ALL">全パック</option>' +
-    ctx.packDefs
-      .filter((p) => p.id !== 'all')
-      .map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`)
-      .join('');
-  pf.value = Array.from(pf.options).some((o) => o.value === curPack) ? curPack : 'ALL';
-  state.colPack = pf.value;
+  document.getElementById('footer-save-status').textContent = `記録はこの端末のブラウザに自動保存済（${savedTime}）`;
 
   renderCollection(state);
   renderAchievements(state);
@@ -559,10 +611,9 @@ function renderFlipGridCard(state, res, idx, instantReveal) {
   const item = res.item;
   const backRarityClass = ['SR', 'SSR', 'UR', 'LR'].includes(item.rarity) ? `rarity-${item.rarity}` : 'rarity-N';
 
-  const frontHtml = renderTcgCard(state, res.type, item, {
-    compact: true,
+  const frontHtml = renderMiniTcgCard(state, res.type, item, {
     isNew: res.isNew,
-    showCount: !res.isNew,
+    isFav: false,
     lazy: false
   });
 
@@ -581,14 +632,75 @@ function renderFlipGridCard(state, res, idx, instantReveal) {
   `;
 }
 
+export function updateOverlayTopBar(state) {
+  const ctx = getModeContext(state);
+  const ownedTotal = ctx.list.filter((x) => (ctx.ownedMap[x.id] || 0) > 0).length;
+  document.getElementById('overlay-top-col').textContent = ownedTotal.toLocaleString('ja-JP');
+  document.getElementById('overlay-top-pt').textContent = state.save.points.toLocaleString('ja-JP');
+}
+
+export function updateSingleRevealFavButton(state) {
+  const res = state.lastReveal && state.lastReveal.results.length === 1 ? state.lastReveal.results[0] : null;
+  if (!res) return;
+  const favMap = res.type === 'video' ? state.save.favVideos : state.save.favPersons;
+  const isFav = Boolean(favMap[res.item.id]);
+  const btn = document.getElementById('btn-single-fav');
+  btn.classList.toggle('is-fav', isFav);
+  document.getElementById('single-heart-outline').classList.toggle('hidden', isFav);
+  document.getElementById('single-heart-filled').classList.toggle('hidden', !isFav);
+}
+
+/**
+ * Discord 共有用のリッチMarkdownテキスト生成（装備中の称号があれば先頭に付与）
+ */
+export function buildDiscordShareText(state, { type, item, results, totalMetric, newCount }) {
+  const inst = state.instanceInfo || { name: state.host || 'PeerTube' };
+  const brand = `${inst.name}ガチャ`;
+  const titleObj = state.save.activeTitle ? ACHIEVEMENTS.find((a) => a.id === state.save.activeTitle) : null;
+  const titlePrefix = titleObj ? `【${titleObj.title}】 ` : '';
+
+  if (results && results.length > 1) {
+    const isVideo = results[0].type === 'video';
+    const sumFmt = formatHeroMetric(totalMetric || 0, isVideo);
+    const highList = results
+      .filter((r) => ['SR', 'SSR', 'UR', 'LR'].includes(r.item.rarity))
+      .slice(0, 5)
+      .map((r) => `・[${r.item.rarity}] ${r.type === 'video' ? r.item.title : r.item.name}`)
+      .join('\n');
+    const lines = [
+      `${titlePrefix}**${brand} 10連結果**`,
+      `${isVideo ? '合計再生数' : '合計フォロワー'}: **${sumFmt.numStr}${sumFmt.unit}**（NEW ${newCount || 0}枚）`
+    ];
+    if (highList) lines.push(highList);
+    return lines.join('\n');
+  }
+
+  if (item) {
+    const isVideo = type === 'video';
+    const metric = formatHeroMetric(isVideo ? item.views : item.followers, isVideo);
+    const name = isVideo ? item.title : item.name;
+    const sub = isVideo ? `投稿: ${item.channelName}` : `@${item.handle}`;
+    return [
+      `${titlePrefix}**${brand}** で **[${item.rarity}] ${name}** を引き当てた！`,
+      `${sub} ／ ${isVideo ? '再生回数' : 'フォロワー'}: **${metric.numStr}${metric.unit}**`,
+      item.url || ''
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
+
+  return `${titlePrefix}${brand} をプレイ中！`;
+}
+
 /**
  * 3フェーズ開封シアター演出
  * - 開封前 (phase-pre): 黒背景 + 白パック + レア度色の縁取りブラー
  * - 開封中 (phase-opening): 縁取りブラーを大きく拡大すると同時に中心から白のブラーをスタート
- * - 開封後 (phase-revealed): 白背景 + 上部中央からレア度色のブラー + TCGカード表示
+ * - 開封後 (phase-revealed): 白背景 + 上部中央からレア度色のブラー + SSR以上はレア度カラーの花吹雪
  */
-export async function playGachaTheater(state, { results, totalPts, bestRarity, animMode, triggerPromo }) {
+export async function playGachaTheater(state, { results, bestRarity, animMode, triggerPromo, totalMetric, isNewBest }) {
   const overlay = document.getElementById('gacha-overlay');
+  const topBar = document.getElementById('overlay-top-bar');
   const topBlur = document.getElementById('top-rarity-blur');
   const whiteBloom = document.getElementById('center-white-bloom');
   const edgeGlow = document.getElementById('pack-edge-glow');
@@ -604,10 +716,14 @@ export async function playGachaTheater(state, { results, totalPts, bestRarity, a
   const skipFlipBtn = document.getElementById('btn-multi-skip-flip');
 
   const particles = getParticles();
-  if (particles) particles.start();
+  if (particles) {
+    particles.stopShower();
+    particles.start();
+  }
 
   // Reset all overlay classes cleanly
   overlay.className = 'gacha-overlay phase-pre';
+  topBar.classList.add('hidden');
   topBlur.className = 'top-rarity-blur';
   whiteBloom.className = 'center-white-bloom';
   singleStage.classList.add('hidden');
@@ -626,21 +742,16 @@ export async function playGachaTheater(state, { results, totalPts, bestRarity, a
   if (animMode !== 'skip') {
     const spd = animMode === 'short' ? 0.5 : 1;
 
-    // -----------------------------------------------------------------
     // Phase 1 (開封前): 黒背景に白いパック＋レア度色の縁取りブラー
-    // -----------------------------------------------------------------
     packStage.classList.remove('hidden');
     statusText.textContent = 'パック開封中...';
     edgeGlow.className = `pack-edge-glow edge-glow-${fakeRarity}`;
     packBox.style.setProperty('--pack-glow-color', RARITY_META[fakeRarity].glowRgba);
 
-    // Force layout flush so CSS transitions fire smoothly from initial state
     void packBox.offsetWidth;
     await sleep(220 * spd);
 
-    // -----------------------------------------------------------------
     // Phase 2 (開封中): 振動 → カット → (昇格時は稲妻) → 縁取りブラー拡大 & 中心から白ブラー同時拡大
-    // -----------------------------------------------------------------
     overlay.classList.remove('phase-pre');
     overlay.classList.add('phase-opening');
 
@@ -684,9 +795,7 @@ export async function playGachaTheater(state, { results, totalPts, bestRarity, a
     whiteBloom.classList.add('is-blooming');
     await sleep(520 * spd);
 
-    // -----------------------------------------------------------------
     // Phase 3 (開封後): 白背景に切り替え + 上部中央からレア度色のブラー
-    // -----------------------------------------------------------------
     packStage.classList.add('hidden');
     overlay.classList.remove('phase-opening');
     overlay.classList.add('phase-revealed');
@@ -699,27 +808,47 @@ export async function playGachaTheater(state, { results, totalPts, bestRarity, a
     topBlur.className = `top-rarity-blur top-blur-${bestRarity}`;
   }
 
+  updateOverlayTopBar(state);
+  topBar.classList.remove('hidden');
+
   if (results.length === 1) {
     const res = results[0];
     sfx.playReveal(bestRarity);
-    if (particles) particles.emitBurst(bestRarity, ['SSR', 'UR', 'LR'].includes(bestRarity) ? 1.15 : 0.65);
+    if (particles) {
+      particles.emitBurst(bestRarity, CONFETTI_RARITIES.includes(bestRarity) ? 1.0 : 0.55);
+      if (CONFETTI_RARITIES.includes(bestRarity)) {
+        particles.startPetalShower(bestRarity);
+      }
+    }
+
     const promoTag = document.getElementById('single-promo-tag');
-    promoTag.textContent = `✨ ${fakeRarity} → ${bestRarity} 逆転昇格で獲得！`;
+    promoTag.textContent = `${fakeRarity} → ${bestRarity} 逆転昇格で獲得！`;
     promoTag.classList.toggle('hidden', !triggerPromo);
+
     document.getElementById('single-card-slot').innerHTML = renderTcgCard(state, res.type, res.item, {
-      compact: false,
       isNew: res.isNew,
       showCount: !res.isNew,
-      flipAnim: true,
+      revealedFloat: true,
       tilt: true,
       lazy: false
     });
-    document.getElementById('single-pts-earned').textContent = `+${totalPts}pt 獲得`;
+
+    const watchBtn = document.getElementById('btn-single-watch');
+    watchBtn.href = res.item.url || '#';
+    document.getElementById('single-watch-label').textContent = res.type === 'video' ? '動画を見る' : 'チャンネルを見る';
+    updateSingleRevealFavButton(state);
     singleStage.classList.remove('hidden');
   } else {
     const instant = animMode === 'skip';
-    document.getElementById('multi-title').textContent = triggerPromo ? `⚡ 10連ガチャ結果（${bestRarity} 昇格！）` : '10連ガチャ結果';
-    document.getElementById('multi-pts-earned').textContent = `合計 +${totalPts}pt 獲得`;
+    const isVideo = results[0]?.type === 'video';
+    const sumFmt = formatHeroMetric(totalMetric || 0, isVideo);
+    const newCount = results.filter((r) => r.isNew).length;
+
+    document.getElementById('multi-sum-label').textContent = isVideo ? '合計再生数' : '合計フォロワー';
+    document.getElementById('multi-sum-value').textContent = `${sumFmt.numStr}${sumFmt.unit}`;
+    document.getElementById('multi-best-badge').classList.toggle('hidden', !isNewBest);
+    document.getElementById('multi-new-count').textContent = `${newCount} 枚`;
+
     const grid = document.getElementById('multi-card-grid');
     grid.innerHTML = results.map((res, idx) => renderFlipGridCard(state, res, idx, instant)).join('');
     multiStage.classList.remove('hidden');
@@ -727,7 +856,9 @@ export async function playGachaTheater(state, { results, totalPts, bestRarity, a
     if (instant) {
       skipFlipBtn.classList.add('hidden');
       sfx.playReveal(bestRarity);
-      if (particles) particles.emitBurst(bestRarity, 1.0);
+      if (particles && CONFETTI_RARITIES.includes(bestRarity)) {
+        particles.startPetalShower(bestRarity);
+      }
       return;
     }
 
@@ -739,7 +870,7 @@ export async function playGachaTheater(state, { results, totalPts, bestRarity, a
     skipFlipBtn.addEventListener('click', onSkip, { once: true });
 
     const slots = Array.from(grid.querySelectorAll('.flip-slot'));
-    const stepMs = animMode === 'short' ? 75 : 150;
+    const stepMs = animMode === 'short' ? 75 : 145;
 
     for (let i = 0; i < slots.length; i++) {
       const slot = slots[i];
@@ -750,34 +881,71 @@ export async function playGachaTheater(state, { results, totalPts, bestRarity, a
       if (!slot.classList.contains('is-revealed')) {
         slot.classList.add('is-revealed');
         const r = slot.dataset.flipRarity;
-        const isBig = ['SSR', 'UR', 'LR'].includes(r);
+        const isBig = CONFETTI_RARITIES.includes(r);
         sfx.playCardFlip(isBig);
-        if (isBig && particles) particles.emitBurst(r, 0.8);
-        await sleep(isBig ? stepMs * 1.85 : stepMs);
+        if (isBig && particles) particles.emitBurst(r, 0.75);
+        await sleep(isBig ? stepMs * 1.8 : stepMs);
       }
     }
 
     skipFlipBtn.removeEventListener('click', onSkip);
     skipFlipBtn.classList.add('hidden');
     sfx.playReveal(bestRarity);
-    if (particles && ['SSR', 'UR', 'LR'].includes(bestRarity)) {
-      particles.emitBurst(bestRarity, 1.1);
+    if (particles && CONFETTI_RARITIES.includes(bestRarity)) {
+      particles.startPetalShower(bestRarity);
     }
   }
 }
 
+/**
+ * 図鑑タブ描画（スクリーンショット 18.34.43 準拠：レアリティ別セクション＋6列グリッド＋ページング）
+ */
 export function renderCollection(state) {
-  const grid = document.getElementById('collection-grid');
-  const empty = document.getElementById('collection-empty');
+  const sectionsEl = document.getElementById('collection-sections');
+  const emptyEl = document.getElementById('collection-empty');
   const ctx = getModeContext(state);
-  const q = state.colSearch.trim().toLowerCase();
 
-  let list = ctx.list.filter((item) => {
+  // Search placeholder
+  const searchInput = document.getElementById('col-search-input');
+  if (searchInput) {
+    searchInput.placeholder = ctx.isVideo ? '集めた動画を検索' : '集めたチャンネルを検索';
+  }
+
+  // Pack/Genre Pills row
+  const packPillsEl = document.getElementById('col-pack-pills');
+  packPillsEl.innerHTML = ctx.packDefs
+    .map((p) => {
+      const val = p.id === 'all' ? 'ALL' : p.id;
+      const active = state.colPack === val;
+      return `<button type="button" data-col-pack="${esc(val)}" class="col-genre-pill ${active ? 'is-active' : ''}">${esc(p.name)}</button>`;
+    })
+    .join('');
+
+  // Scope list for selected pack (for accurate section owned/total progress)
+  const scopedList = state.colPack === 'ALL' ? ctx.list : ctx.list.filter((item) => item.pack === state.colPack);
+  const scopedOwned = scopedList.filter((item) => (ctx.ownedMap[item.id] || 0) > 0).length;
+  const scopedPct = scopedList.length ? Math.round((scopedOwned / scopedList.length) * 100) : 0;
+
+  document.getElementById('col-prog-owned').textContent = scopedOwned.toLocaleString('ja-JP');
+  document.getElementById('col-prog-total').textContent = `${scopedList.length.toLocaleString('ja-JP')} ${ctx.unit}`;
+  document.getElementById('col-prog-bar').style.width = `${scopedPct}%`;
+  document.getElementById('col-prog-pct').textContent = `${scopedPct}%`;
+
+  // Precompute per-rarity totals inside current pack scope
+  const rarityStats = {};
+  for (const r of RARITY_ORDER) {
+    const inR = scopedList.filter((x) => x.rarity === r);
+    const ownedR = inR.filter((x) => (ctx.ownedMap[x.id] || 0) > 0).length;
+    rarityStats[r] = { total: inR.length, owned: ownedR, missing: Math.max(0, inR.length - ownedR) };
+  }
+
+  // Filter items
+  const q = state.colSearch.trim().toLowerCase();
+  let filtered = scopedList.filter((item) => {
     const owned = (ctx.ownedMap[item.id] || 0) > 0;
     if (state.colOwn === 'owned' && !owned) return false;
     if (state.colFavOnly && !ctx.favMap[item.id]) return false;
     if (state.colRarity !== 'ALL' && item.rarity !== state.colRarity) return false;
-    if (state.colPack !== 'ALL' && item.pack !== state.colPack) return false;
     if (ctx.isVideo) {
       if (q && !item.title.toLowerCase().includes(q) && !item.channelName.toLowerCase().includes(q)) return false;
     } else {
@@ -786,72 +954,168 @@ export function renderCollection(state) {
     return true;
   });
 
-  list.sort((a, b) => {
+  // Sort within rarity order first so pagination splits cleanly across rarity sections
+  filtered.sort((a, b) => {
+    const rDiff = RARITY_ORDER.indexOf(a.rarity) - RARITY_ORDER.indexOf(b.rarity);
+    if (rDiff !== 0) return rDiff;
     if (state.colSort === 'count') return (ctx.ownedMap[b.id] || 0) - (ctx.ownedMap[a.id] || 0);
     if (state.colSort === 'no') return a.no - b.no;
     return ctx.isVideo ? (b.views || 0) - (a.views || 0) : (b.score || 0) - (a.score || 0);
   });
 
-  if (!list.length) {
-    grid.innerHTML = '';
-    empty.classList.remove('hidden');
+  // Pagination
+  const totalCount = filtered.length;
+  const totalPages = Math.max(1, Math.ceil(totalCount / COLLECTION_PAGE_SIZE));
+  state.colPage = Math.min(Math.max(1, state.colPage || 1), totalPages);
+  const startIdx = (state.colPage - 1) * COLLECTION_PAGE_SIZE;
+  const pageItems = filtered.slice(startIdx, startIdx + COLLECTION_PAGE_SIZE);
+
+  document.getElementById('btn-page-first').disabled = state.colPage <= 1;
+  document.getElementById('btn-page-prev').disabled = state.colPage <= 1;
+  document.getElementById('btn-page-next').disabled = state.colPage >= totalPages;
+  document.getElementById('btn-page-last').disabled = state.colPage >= totalPages;
+  document.getElementById('col-page-label').innerHTML = `<strong>${state.colPage}</strong> / ${totalPages}<br /><span style="font-size:9px;">ページ</span>`;
+  document.getElementById('col-page-sub').textContent =
+    totalCount > 0
+      ? `${startIdx + 1}〜${startIdx + pageItems.length} 枚目 (全 ${totalCount.toLocaleString('ja-JP')} 枚)`
+      : '0 枚';
+  document.getElementById('col-pagination').classList.toggle('hidden', totalCount === 0);
+
+  if (!pageItems.length) {
+    sectionsEl.innerHTML = '';
+    emptyEl.classList.remove('hidden');
     return;
   }
-  empty.classList.add('hidden');
+  emptyEl.classList.add('hidden');
 
-  const padDigits = Math.max(3, String(ctx.list.length).length);
-  grid.innerHTML = list
-    .map((item) => {
-      const cnt = ctx.ownedMap[item.id] || 0;
-      if (cnt === 0) {
-        return `
-          <div class="card-unowned">
-            <span class="card-unowned-rarity">${item.rarity}</span>
-            <div class="card-unowned-q">?</div>
-            <div class="card-unowned-no tabular">No.${String(item.no).padStart(padDigits, '0')}</div>
+  const padDigits = Math.max(5, String(ctx.list.length).length);
+
+  // Render rarity-grouped sections
+  const htmlParts = [];
+  for (const r of RARITY_ORDER) {
+    const group = pageItems.filter((x) => x.rarity === r);
+    if (!group.length) continue;
+
+    const st = rarityStats[r];
+    const rMeta = RARITY_META[r];
+    const rPct = st.total ? Math.round((st.owned / st.total) * 100) : 0;
+
+    const cardsHtml = group
+      .map((item) => {
+        const cnt = ctx.ownedMap[item.id] || 0;
+        if (cnt === 0) {
+          return `
+            <div class="mini-tcg-unowned">
+              <span class="card-unowned-rarity">${item.rarity}</span>
+              <div class="card-unowned-q">?</div>
+              <div class="card-unowned-no tabular">No.${String(item.no).padStart(padDigits, '0')}</div>
+            </div>
+          `;
+        }
+        return renderMiniTcgCard(state, ctx.isVideo ? 'video' : 'person', item, {
+          isNew: false,
+          isFav: Boolean(ctx.favMap[item.id]),
+          lazy: true
+        });
+      })
+      .join('');
+
+    htmlParts.push(`
+      <section class="col-rarity-section">
+        <div class="col-rarity-head">
+          <div class="col-rarity-head-left">
+            <span class="col-rarity-chip ${rMeta.badgeClass}">${r}</span>
+            <span class="col-rarity-count tabular">${st.owned} / ${st.total}</span>
+            <span class="col-rarity-bar">
+              <span class="col-rarity-bar-fill" style="display:block;width:${rPct}%;background:${rMeta.barColor};"></span>
+            </span>
           </div>
-        `;
-      }
-      const isFav = Boolean(ctx.favMap[item.id]);
-      return renderTcgCard(state, ctx.isVideo ? 'video' : 'person', item, {
-        compact: true,
-        isNew: false,
-        showCount: true,
-        isFav,
-        lazy: true
-      });
-    })
-    .join('');
+          <span class="col-rarity-missing tabular">未入手 ${st.missing}</span>
+        </div>
+        <div class="col-rarity-grid">${cardsHtml}</div>
+      </section>
+    `);
+  }
+
+  sectionsEl.innerHTML = htmlParts.join('');
 }
 
+/**
+ * 実績タブ描画（スクリーンショット 18.34.58 準拠：カテゴリタブ＋3列カード＋「称号にする」）
+ */
 export function renderAchievements(state) {
   const listEl = document.getElementById('achievements-list');
-  let doneCnt = 0;
+  const tabsEl = document.getElementById('ach-cat-tabs');
 
-  listEl.innerHTML = ACHIEVEMENTS.map((a) => {
-    const unlockedDate = state.save.achievements[a.id];
-    if (unlockedDate) doneCnt += 1;
-    const cur = Math.min(a.max, a.prog(state.save, state.videos, state.persons));
-    const pct = Math.round((cur / a.max) * 100);
+  const doneCount = ACHIEVEMENTS.filter((a) => Boolean(state.save.achievements[a.id])).length;
+  const totalCount = ACHIEVEMENTS.length;
+  const pct = totalCount ? Math.round((doneCount / totalCount) * 100) : 0;
+
+  document.getElementById('ach-summary-done').textContent = String(doneCount);
+  document.getElementById('ach-summary-total').textContent = String(totalCount);
+  document.getElementById('ach-summary-bar').style.width = `${pct}%`;
+  document.getElementById('ach-summary-pct').textContent = `${pct}%`;
+
+  const activeTitleObj = state.save.activeTitle ? ACHIEVEMENTS.find((a) => a.id === state.save.activeTitle) : null;
+  document.getElementById('ach-active-title').textContent = activeTitleObj ? `「${activeTitleObj.title}」` : 'なし';
+
+  // Category Tabs
+  tabsEl.innerHTML = ACHIEVEMENT_CATEGORIES.map((c) => {
+    const items = c.id === 'all' ? ACHIEVEMENTS : ACHIEVEMENTS.filter((a) => a.cat === c.id);
+    const cDone = items.filter((a) => Boolean(state.save.achievements[a.id])).length;
+    const active = state.achCat === c.id;
     return `
-      <div class="ach-card ${unlockedDate ? 'is-done' : ''}">
-        <div class="ach-head">
-          <div>
-            <div class="ach-title">${esc(a.title)}</div>
-            <div class="ach-desc">${esc(a.desc)}</div>
-          </div>
-          <span class="ach-reward ${unlockedDate ? 'is-done' : ''}">
-            ${unlockedDate ? `済 (${esc(unlockedDate)})` : `+${a.reward}pt`}
-          </span>
-        </div>
-        <div class="ach-bar-track">
-          <div class="ach-bar-fill" style="width:${pct}%"></div>
-        </div>
-      </div>
+      <button type="button" data-ach-cat="${esc(c.id)}" class="ach-cat-btn ${active ? 'is-active' : ''}">
+        <span>${esc(c.label)}</span>
+        <span class="cat-cnt tabular">${cDone}/${items.length}</span>
+      </button>
     `;
   }).join('');
 
-  document.getElementById('ach-summary-count').textContent = `${doneCnt} / ${ACHIEVEMENTS.length}`;
+  const visible = state.achCat === 'all' ? ACHIEVEMENTS : ACHIEVEMENTS.filter((a) => a.cat === state.achCat);
+
+  const checkSvg =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12" /></svg>';
+
+  listEl.innerHTML = visible
+    .map((a) => {
+      const unlocked = Boolean(state.save.achievements[a.id]);
+      const equipped = state.save.activeTitle === a.id;
+      const cur = Math.min(a.max, a.prog(state.save, state.videos, state.persons));
+      const p = Math.round((cur / a.max) * 100);
+
+      const footHtml = unlocked
+        ? `
+          <div class="ach-item-foot is-done-foot">
+            <button type="button" data-equip-title="${esc(a.id)}" class="ach-title-btn ${equipped ? 'is-equipped' : ''}">
+              ${equipped ? '称号中 ✓' : '称号にする'}
+            </button>
+          </div>
+        `
+        : `
+          <div class="ach-item-foot">
+            <div class="ach-mini-track"><div class="ach-mini-fill" style="width:${p}%;"></div></div>
+            <span class="ach-mini-num tabular">${cur.toLocaleString('ja-JP')} / ${a.max.toLocaleString('ja-JP')}</span>
+          </div>
+        `;
+
+      return `
+        <div class="ach-item-card ${unlocked ? 'is-done' : ''}">
+          <span class="ach-circle" aria-hidden="true">${unlocked ? checkSvg : ''}</span>
+          <div class="ach-item-body">
+            <div class="ach-item-top">
+              <div>
+                <div class="ach-item-title">${esc(a.title)}</div>
+                <div class="ach-item-desc">${esc(a.desc)}</div>
+              </div>
+              <span class="ach-pt-badge tabular">+${a.reward}pt</span>
+            </div>
+            ${footHtml}
+          </div>
+        </div>
+      `;
+    })
+    .join('');
 }
 
 export function openDetailModal(state, type, id) {
@@ -864,16 +1128,15 @@ export function openDetailModal(state, type, id) {
 
   state.detailItem = { type, id };
   document.getElementById('detail-card-slot').innerHTML = renderTcgCard(state, type, item, {
-    compact: false,
     isNew: false,
     showCount: true,
     isFav: Boolean(favMap[id]),
-    flipAnim: true,
+    revealedFloat: true,
     tilt: true,
     lazy: false
   });
   document.getElementById('btn-detail-link').href = item.url;
-  document.getElementById('detail-link-label').textContent = isVideo ? '▶ PeerTubeで動画を見る ↗' : '👤 PeerTubeチャンネルを開く ↗';
+  document.getElementById('detail-link-label').textContent = isVideo ? 'PeerTubeで動画を見る ↗' : 'PeerTubeチャンネルを開く ↗';
 
   updateDetailActionButtons(state);
   openModal('detail-modal');
@@ -883,24 +1146,7 @@ export function updateDetailActionButtons(state) {
   if (!state.detailItem) return;
   const { type, id } = state.detailItem;
   const favMap = type === 'video' ? state.save.favVideos : state.save.favPersons;
-  const inShowcase = state.save.showcase.some((s) => s.type === type && s.id === id);
   document.getElementById('detail-fav-label').textContent = favMap[id] ? '♥ お気に入り済' : '♡ お気に入り';
-  document.getElementById('detail-showcase-label').textContent = inShowcase ? '🏆 飾り棚から外す' : '🏆 飾り棚に飾る';
-}
-
-export function renderCatalogModal(state) {
-  const inst = state.instanceInfo || { host: state.host, name: state.host };
-  document.getElementById('catalog-modal-sub').textContent = `${inst.name} (${state.host}) 用 AES-256-GCM 暗号化データ`;
-  const box = document.getElementById('catalog-status-box');
-  if (state.catalogSource === 'shared') {
-    box.className = 'status-banner status-success';
-    box.textContent = `🔐 共有された暗号化共通ランクデータを適用中です（動画 ${state.videos.length}本・人物 ${state.persons.length}人）`;
-  } else {
-    box.className = 'status-banner status-loading';
-    box.textContent = `🔐 ${state.host} の最新公開データから共通ランクを暗号化生成・端末保存しました（動画 ${state.videos.length}本・人物 ${state.persons.length}人）`;
-  }
-  document.getElementById('catalog-input').value = '';
-  openModal('catalog-modal');
 }
 
 export function renderNominationList(state, query) {
@@ -943,42 +1189,6 @@ export function renderNominationList(state, query) {
     .join('');
 }
 
-export function renderShowcaseModal(state) {
-  const grid = document.getElementById('showcase-grid');
-  let html = '';
-  for (let i = 0; i < 9; i++) {
-    const entry = state.save.showcase[i];
-    const item = entry ? (entry.type === 'video' ? state.videos : state.persons).find((x) => x.id === entry.id) : null;
-    if (item && entry.type === 'video') {
-      html += `
-        <div data-detail-type="video" data-detail-id="${esc(item.id)}" class="showcase-slot rarity-${item.rarity}">
-          <div class="showcase-slot-inner">
-            <div style="position:relative;flex:1;background:#27272a;overflow:hidden;">
-              <img ${mediaImgAttrs(state, { url: item.thumbnailUrl, candidates: item.thumbnailCandidates, kind: 'video', title: item.title, tag: item.rarity, videoId: item.id })} alt="" class="tcg-art-img" />
-              <span class="pill-tag pill-tag-sm ${RARITY_META[item.rarity].badgeClass}" style="position:absolute;top:4px;left:4px;font-size:7px;">${item.rarity}</span>
-            </div>
-            <div class="showcase-caption truncate">${esc(item.title)}</div>
-          </div>
-        </div>
-      `;
-    } else if (item && entry.type === 'person') {
-      html += `
-        <div data-detail-type="person" data-detail-id="${esc(item.id)}" class="showcase-slot rarity-${item.rarity}">
-          <div class="showcase-person-inner">
-            <span class="pill-tag pill-tag-sm ${RARITY_META[item.rarity].badgeClass}" style="position:absolute;top:4px;left:4px;font-size:7px;">${item.rarity}</span>
-            <img ${mediaImgAttrs(state, { url: item.avatarUrl, candidates: item.avatarCandidates, kind: 'person', title: item.name })} alt="" class="showcase-avatar" />
-            <div class="showcase-caption truncate" style="width:100%;text-align:center;">${esc(item.name)}</div>
-          </div>
-        </div>
-      `;
-    } else {
-      html += '<div class="showcase-empty">空き枠</div>';
-    }
-  }
-  grid.innerHTML = html;
-  openModal('showcase-modal');
-}
-
 export function renderHistoryModal(state) {
   document.getElementById('history-total-label').textContent = `累計 ${state.save.totalPulls.toLocaleString('ja-JP')} 回`;
   const listEl = document.getElementById('history-list');
@@ -991,7 +1201,6 @@ export function renderHistoryModal(state) {
           <div data-detail-type="${esc(h.type)}" data-detail-id="${esc(h.id)}" class="history-row">
             <div class="list-row-left">
               <span class="pill-tag pill-tag-sm ${RARITY_META[h.rarity]?.badgeClass || 'badge-n'}" style="flex-shrink:0;">${esc(h.rarity)}</span>
-              <span style="font-size:11px;flex-shrink:0;">${h.type === 'video' ? '🎬' : '👤'}</span>
               <span class="list-row-title truncate">${esc(h.title)}</span>
             </div>
             <span class="list-row-sub tabular" style="flex-shrink:0;">${esc(h.time)}</span>
@@ -1019,7 +1228,7 @@ export function renderWhoSearchResults(state, query) {
 
   const rows = [
     ...vHits.map((v) => ({
-      icon: '🎬',
+      tag: '動画',
       type: 'video',
       id: v.id,
       title: v.title,
@@ -1027,7 +1236,7 @@ export function renderWhoSearchResults(state, query) {
       owned: (state.save.ownedVideos[v.id] || 0) > 0
     })),
     ...pHits.map((p) => ({
-      icon: '👤',
+      tag: '人物',
       type: 'person',
       id: p.id,
       title: p.name,
@@ -1041,7 +1250,7 @@ export function renderWhoSearchResults(state, query) {
       (r) => `
         <div ${r.owned ? `data-detail-type="${r.type}" data-detail-id="${esc(r.id)}"` : ''} class="list-row" style="${r.owned ? 'cursor:pointer;' : ''}">
           <div style="min-width:0;">
-            <div class="list-row-title truncate">${r.icon} ${esc(r.title)}</div>
+            <div class="list-row-title truncate">[${r.tag}] ${esc(r.title)}</div>
             <div class="list-row-sub truncate">${esc(r.sub)}</div>
           </div>
           <span class="status-chip ${r.owned ? 'status-owned' : 'status-unowned'}">${r.owned ? '所持済み' : '未所持'}</span>
