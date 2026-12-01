@@ -965,9 +965,11 @@ export async function playGachaTheater(
   if (shouldPlayTheater) {
     let packSkipped = false;
     let cancelPackWait = null;
+    let skipArmTimer = null;
+    let skipListenerAttached = false;
 
     const onSkipPackClick = (e) => {
-      if (e.target.closest('#btn-overlay-close-top')) return;
+      if (e.target.closest('#btn-overlay-close-top') || e.target.closest('.reveal-bottom-dock')) return;
       packSkipped = true;
       if (cancelPackWait) cancelPackWait();
     };
@@ -990,7 +992,14 @@ export async function playGachaTheater(
       });
 
     overlay.classList.add('is-pack-skippable');
-    overlay.addEventListener('click', onSkipPackClick);
+    // 「もう1回」「もう10連」のクリックイベント伝播で即スキップされないよう次ティックで登録
+    skipArmTimer = setTimeout(() => {
+      skipArmTimer = null;
+      if (!overlay.classList.contains('hidden') && !packStage.classList.contains('hidden')) {
+        overlay.addEventListener('click', onSkipPackClick);
+        skipListenerAttached = true;
+      }
+    }, 0);
 
     try {
       // Phase 1 (開封前): 黒背景に白いパック＋レア度色の縁取りブラー
@@ -1050,7 +1059,8 @@ export async function playGachaTheater(
         await waitPack(520);
       }
     } finally {
-      overlay.removeEventListener('click', onSkipPackClick);
+      if (skipArmTimer) clearTimeout(skipArmTimer);
+      if (skipListenerAttached) overlay.removeEventListener('click', onSkipPackClick);
       overlay.classList.remove('is-pack-skippable');
     }
 

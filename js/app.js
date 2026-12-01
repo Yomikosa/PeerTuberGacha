@@ -931,9 +931,18 @@ function initEvents() {
   });
 
   // 9. シアターオーバーレイ操作（右上✕・もう1回・もう10連・お気に入り・Discord共有）
-  document.getElementById('btn-overlay-close-top').addEventListener('click', () => closeModal('gacha-overlay'));
-  document.getElementById('btn-overlay-again-1').addEventListener('click', () => runGacha(1));
-  document.getElementById('btn-overlay-again-10').addEventListener('click', () => runGacha(10));
+  document.getElementById('btn-overlay-close-top').addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeModal('gacha-overlay');
+  });
+  document.getElementById('btn-overlay-again-1').addEventListener('click', (e) => {
+    e.stopPropagation();
+    runGacha(1);
+  });
+  document.getElementById('btn-overlay-again-10').addEventListener('click', (e) => {
+    e.stopPropagation();
+    runGacha(10);
+  });
 
   document.getElementById('btn-single-fav').addEventListener('click', () => {
     const res = state.lastReveal && state.lastReveal.results.length === 1 ? state.lastReveal.results[0] : null;
