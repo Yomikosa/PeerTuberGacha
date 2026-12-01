@@ -132,7 +132,7 @@
           </button>
 
           <button id="btn-header-pt" type="button" class="points-pill tabular" title="ポイントで引く・指名交換">
-            <span id="header-points">0</span> pt
+            <span id="header-points">0</span><span class="points-pill-unit">pt</span>
             <span id="header-pt-dot" class="points-pill-dot hidden" aria-hidden="true"></span>
           </button>
 
@@ -537,11 +537,13 @@
   <div id="detail-modal" class="detail-overlay hidden" role="dialog" aria-modal="true" aria-label="カード詳細">
     <div id="detail-top-blur" class="top-rarity-blur"></div>
 
-    <div class="overlay-top-bar">
-      <button type="button" class="btn-close-detail overlay-close-circle" aria-label="閉じる">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
-      </button>
-    </div>
+    <button type="button" class="btn-close-detail detail-back-pill" aria-label="もどる">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="19" y1="12" x2="5" y2="12" />
+        <polyline points="11 18 5 12 11 6" />
+      </svg>
+      <span>もどる</span>
+    </button>
 
     <div class="overlay-single-stage">
       <div id="detail-card-slot" class="single-card-slot"></div>

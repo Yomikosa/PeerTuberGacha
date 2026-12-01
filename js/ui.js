@@ -36,6 +36,10 @@ function getParticles() {
   return particlesEngine;
 }
 
+export function clearOverlayParticles() {
+  if (particlesEngine) particlesEngine.clear();
+}
+
 export function stopOverlayParticles() {
   if (particlesEngine) particlesEngine.stop();
 }
@@ -295,7 +299,7 @@ export function renderTcgCard(
   state,
   type,
   item,
-  { isNew = false, showCount = false, isFav = false, flipAnim = false, revealedFloat = false, tilt = false, lazy = false } = {}
+  { isNew = false, showCount = false, isFav = false, flipAnim = false, tilt = false, clickable = true, lazy = false } = {}
 ) {
   const isVideo = type === 'video';
   const inst = state.instanceInfo || { host: state.host, name: state.host || 'PeerTube', logoUrl: '', logoCandidates: [] };
@@ -369,15 +373,18 @@ export function renderTcgCard(
   const classes = [
     'tcg-card',
     tilt ? 'holo-tilt-card' : '',
-    revealedFloat ? 'tcg-card-revealed' : flipAnim ? 'anim-flip' : '',
+    flipAnim ? 'anim-flip' : '',
+    clickable ? '' : 'tcg-card-static',
     `rarity-${item.rarity}`,
     isHigh ? 'card-shine' : ''
   ]
     .filter(Boolean)
     .join(' ');
 
+  const detailAttrs = clickable ? `data-detail-type="${type}" data-detail-id="${esc(item.id)}"` : '';
+
   return `
-    <div data-detail-type="${type}" data-detail-id="${esc(item.id)}" class="${classes}">
+    <div ${detailAttrs} class="${classes}">
       <div class="tcg-inner">
         <div class="tcg-head">
           <div class="tcg-title ${isVideo ? 'tcg-title-video line-clamp-2' : 'line-clamp-1'}">${esc(title)}</div>
@@ -711,10 +718,15 @@ export async function playGachaTheater(state, { results, bestRarity, animMode, t
   const lightning = document.getElementById('promo-lightning');
   const statusText = document.getElementById('overlay-status-text');
   const skipFlipBtn = document.getElementById('btn-multi-skip-flip');
+  const btnAgain1 = document.getElementById('btn-overlay-again-1');
+  const btnAgain10 = document.getElementById('btn-overlay-again-10');
+
+  if (btnAgain1) btnAgain1.disabled = true;
+  if (btnAgain10) btnAgain10.disabled = true;
 
   const particles = getParticles();
   if (particles) {
-    particles.stopShower();
+    particles.clear();
     particles.start();
   }
 
@@ -753,7 +765,7 @@ export async function playGachaTheater(state, { results, bestRarity, animMode, t
     overlay.classList.add('phase-opening');
 
     sfx.playCharge();
-    if (particles) particles.emitChargeMotes(fakeRarity, 24);
+    if (particles) particles.emitChargeMotes(fakeRarity, 22);
     packBox.classList.add('anim-shake');
     await sleep(460 * spd);
 
@@ -780,7 +792,7 @@ export async function playGachaTheater(state, { results, bestRarity, animMode, t
       promoBadge.classList.remove('hidden');
       promoBadge.classList.add('anim-promo');
       statusText.textContent = `${bestRarity} に逆転昇格!!`;
-      if (particles) particles.emitBurst(bestRarity, 1.1);
+      if (particles) particles.emitBurst(bestRarity, 1.0);
 
       await sleep(540 * spd);
       lightning.classList.add('hidden');
@@ -812,9 +824,11 @@ export async function playGachaTheater(state, { results, bestRarity, animMode, t
     const res = results[0];
     sfx.playReveal(bestRarity);
     if (particles) {
-      particles.emitBurst(bestRarity, CONFETTI_RARITIES.includes(bestRarity) ? 1.0 : 0.55);
+      particles.clear();
       if (CONFETTI_RARITIES.includes(bestRarity)) {
         particles.startPetalShower(bestRarity);
+      } else if (bestRarity === 'SR') {
+        particles.emitBurst(bestRarity, 0.55);
       }
     }
 
@@ -825,8 +839,9 @@ export async function playGachaTheater(state, { results, bestRarity, animMode, t
     document.getElementById('single-card-slot').innerHTML = renderTcgCard(state, res.type, res.item, {
       isNew: res.isNew,
       showCount: !res.isNew,
-      revealedFloat: true,
+      flipAnim: true,
       tilt: true,
+      clickable: false,
       lazy: false
     });
 
@@ -835,6 +850,14 @@ export async function playGachaTheater(state, { results, bestRarity, animMode, t
     document.getElementById('single-watch-label').textContent = res.type === 'video' ? '動画を見る' : 'チャンネルを見る';
     updateSingleRevealFavButton(state);
     singleStage.classList.remove('hidden');
+
+    // R以下（N / R）はNEW演出があっても即座に「もう1回」を押せる
+    // SR以上かつ演出ありの場合は0.8秒経過するまで「もう1回」を押せない
+    const isLowRarity = ['N', 'R'].includes(bestRarity);
+    if (!isLowRarity && animMode !== 'skip') {
+      await sleep(800);
+    }
+    if (btnAgain1) btnAgain1.disabled = false;
   } else {
     const instant = animMode === 'skip';
     const isVideo = results[0]?.type === 'video';
@@ -853,12 +876,17 @@ export async function playGachaTheater(state, { results, bestRarity, animMode, t
     if (instant) {
       skipFlipBtn.classList.add('hidden');
       sfx.playReveal(bestRarity);
-      if (particles && CONFETTI_RARITIES.includes(bestRarity)) {
-        particles.startPetalShower(bestRarity);
+      if (particles) {
+        particles.clear();
+        if (CONFETTI_RARITIES.includes(bestRarity)) {
+          particles.startPetalShower(bestRarity);
+        }
       }
+      if (btnAgain10) btnAgain10.disabled = false;
       return;
     }
 
+    const flipStartAt = Date.now();
     let skipRequested = false;
     skipFlipBtn.classList.remove('hidden');
     const onSkip = () => {
@@ -880,7 +908,7 @@ export async function playGachaTheater(state, { results, bestRarity, animMode, t
         const r = slot.dataset.flipRarity;
         const isBig = CONFETTI_RARITIES.includes(r);
         sfx.playCardFlip(isBig);
-        if (isBig && particles) particles.emitBurst(r, 0.75);
+        if (isBig && particles) particles.emitBurst(r, 0.7);
         await sleep(isBig ? stepMs * 1.8 : stepMs);
       }
     }
@@ -891,6 +919,13 @@ export async function playGachaTheater(state, { results, bestRarity, animMode, t
     if (particles && CONFETTI_RARITIES.includes(bestRarity)) {
       particles.startPetalShower(bestRarity);
     }
+
+    // 演出完了または0.8秒経過するまで「もう10連」を押せない
+    const elapsed = Date.now() - flipStartAt;
+    if (elapsed < 800) {
+      await sleep(800 - elapsed);
+    }
+    if (btnAgain10) btnAgain10.disabled = false;
   }
 }
 
@@ -1133,8 +1168,9 @@ export function openDetailModal(state, type, id) {
     isNew: false,
     showCount: true,
     isFav: Boolean(favMap[id]),
-    revealedFloat: true,
+    flipAnim: true,
     tilt: true,
+    clickable: false,
     lazy: false
   });
   document.getElementById('btn-detail-link').href = item.url || '#';

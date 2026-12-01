@@ -43,6 +43,7 @@ import {
   getPackPool,
   updateSoundIcon,
   wipeAuthenticatedDom,
+  clearOverlayParticles,
   renderAllUI,
   renderCollection,
   renderAchievements,
@@ -369,6 +370,7 @@ async function runGacha(count, opts = {}) {
   }
 
   sfx.init();
+  clearOverlayParticles();
   state.isAnimating = true;
 
   try {
@@ -612,32 +614,44 @@ function initEvents() {
     true
   );
 
-  // 2. カード角度連動3Dチルト＆固定光源反射（カーソル発光なし）
+  // 2. 画面全体のカーソル位置に連動してカードが傾く（自動回転なし・カーソル発光なし）
+  const getActiveTiltCard = () => {
+    const detailModal = document.getElementById('detail-modal');
+    if (detailModal && !detailModal.classList.contains('hidden')) {
+      return detailModal.querySelector('.holo-tilt-card');
+    }
+    const overlay = document.getElementById('gacha-overlay');
+    const singleStage = document.getElementById('overlay-single-stage');
+    if (overlay && !overlay.classList.contains('hidden') && singleStage && !singleStage.classList.contains('hidden')) {
+      return singleStage.querySelector('.holo-tilt-card');
+    }
+    return null;
+  };
+
   document.addEventListener('pointermove', (e) => {
     if (e.pointerType === 'touch') return;
-    const card = e.target.closest('.holo-tilt-card');
+    const card = getActiveTiltCard();
     if (!card) return;
     const rect = card.getBoundingClientRect();
-    const tx = Math.max(-1, Math.min(1, ((e.clientX - rect.left) / rect.width - 0.5) * 2));
-    const ty = Math.max(-1, Math.min(1, ((e.clientY - rect.top) / rect.height - 0.5) * 2));
-    card.classList.add('is-manual-tilt');
+    if (!rect.width || !rect.height) return;
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const rangeX = Math.max(rect.width * 0.9, window.innerWidth * 0.36);
+    const rangeY = Math.max(rect.height * 0.9, window.innerHeight * 0.36);
+    const tx = Math.max(-1, Math.min(1, (e.clientX - cx) / rangeX));
+    const ty = Math.max(-1, Math.min(1, (e.clientY - cy) / rangeY));
     card.style.setProperty('--tilt-x', tx.toFixed(3));
     card.style.setProperty('--tilt-y', ty.toFixed(3));
-    card.style.transform = `perspective(1000px) rotateY(${(tx * 11).toFixed(2)}deg) rotateX(${(-ty * 11).toFixed(2)}deg)`;
+    card.style.transform = `perspective(1050px) rotateY(${(tx * 12).toFixed(2)}deg) rotateX(${(-ty * 12).toFixed(2)}deg)`;
   });
-  document.addEventListener(
-    'pointerleave',
-    (e) => {
-      const card = e.target;
-      if (card && card.classList && card.classList.contains('holo-tilt-card')) {
-        card.classList.remove('is-manual-tilt');
-        card.style.transform = '';
-        card.style.removeProperty('--tilt-x');
-        card.style.removeProperty('--tilt-y');
-      }
-    },
-    true
-  );
+
+  document.documentElement.addEventListener('pointerleave', () => {
+    const card = getActiveTiltCard();
+    if (!card) return;
+    card.style.transform = '';
+    card.style.removeProperty('--tilt-x');
+    card.style.removeProperty('--tilt-y');
+  });
 
   // 3. クリック委譲
   document.addEventListener('click', (e) => {

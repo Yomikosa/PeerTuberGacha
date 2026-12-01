@@ -18,7 +18,6 @@ export class GachaParticles {
     this.particles = [];
     this.rafId = null;
     this.running = false;
-    this.showerTimer = null;
     this._handleResize = () => this.resize();
   }
 
@@ -47,27 +46,24 @@ export class GachaParticles {
     this.rafId = requestAnimationFrame(loop);
   }
 
-  stopShower() {
-    if (this.showerTimer) {
-      clearInterval(this.showerTimer);
-      this.showerTimer = null;
+  /** 次の演出へ花吹雪やパーティクルを残さないよう即時全消去 */
+  clear() {
+    this.particles = [];
+    if (this.ctx && this.canvas) {
+      this.ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
     }
   }
 
   stop() {
-    this.stopShower();
     this.running = false;
     if (this.rafId) cancelAnimationFrame(this.rafId);
     this.rafId = null;
-    this.particles = [];
+    this.clear();
     window.removeEventListener('resize', this._handleResize);
-    if (this.ctx && this.canvas) {
-      this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    }
   }
 
   /** パック周囲から立ち昇る光の粒子 */
-  emitChargeMotes(rarity, count = 24) {
+  emitChargeMotes(rarity, count = 22) {
     const colors = RARITY_PALETTES[rarity] || RARITY_PALETTES.R;
     const cx = window.innerWidth / 2;
     const cy = window.innerHeight / 2;
@@ -82,7 +78,7 @@ export class GachaParticles {
         color: colors[Math.floor(Math.random() * colors.length)],
         alpha: 0.9,
         life: 0,
-        maxLife: 45 + Math.random() * 40
+        maxLife: 34 + Math.random() * 24
       });
     }
   }
@@ -93,88 +89,62 @@ export class GachaParticles {
     const cx = window.innerWidth / 2;
     const cy = window.innerHeight / 2;
     const isHigh = ['SSR', 'UR', 'LR'].includes(rarity);
-    const sparkCount = Math.round((isHigh ? 48 : 22) * intensity);
+    const sparkCount = Math.round((isHigh ? 40 : 18) * intensity);
 
     for (let i = 0; i < sparkCount; i++) {
       const angle = Math.random() * Math.PI * 2;
-      const speed = 3 + Math.random() * (isHigh ? 10 : 6.5);
+      const speed = 3.5 + Math.random() * (isHigh ? 10 : 6.5);
       this.particles.push({
         kind: 'spark',
         x: cx,
         y: cy,
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed - 1.5,
-        size: 2.5 + Math.random() * 4.5,
+        size: 2.5 + Math.random() * 4,
         color: colors[Math.floor(Math.random() * colors.length)],
         alpha: 1,
         life: 0,
-        maxLife: 38 + Math.random() * 30
+        maxLife: 28 + Math.random() * 20
       });
     }
   }
 
   /**
-   * SSR / UR / LR 開封後のレア度カラー花吹雪（花びら＋リボンが画面全体へ華やかに舞う）
+   * SSR / UR / LR 開封後のレア度カラー花吹雪（短く華やかに舞ってすぐ消える）
    */
   startPetalShower(rarity) {
     if (!['SSR', 'UR', 'LR'].includes(rarity)) return;
-    this.stopShower();
     const colors = RARITY_PALETTES[rarity];
-    const initialCount = rarity === 'LR' ? 110 : rarity === 'UR' ? 86 : 68;
+    const count = rarity === 'LR' ? 74 : rarity === 'UR' ? 58 : 46;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const cx = w / 2;
+    const cy = h * 0.44;
 
-    const spawnBatch = (count, fromTopOnly = false) => {
-      const w = window.innerWidth;
-      const h = window.innerHeight;
-      for (let i = 0; i < count; i++) {
-        const isPetal = Math.random() < 0.68;
-        const fromSide = !fromTopOnly && Math.random() < 0.35;
-        let x, y, vx, vy;
-        if (fromSide) {
-          const left = Math.random() < 0.5;
-          x = left ? -12 : w + 12;
-          y = h * (0.12 + Math.random() * 0.48);
-          vx = (left ? 1 : -1) * (4.5 + Math.random() * 6.5);
-          vy = -(2.5 + Math.random() * 4.5);
-        } else {
-          x = Math.random() * w;
-          y = fromTopOnly ? -(10 + Math.random() * 70) : -(10 + Math.random() * 240);
-          vx = (Math.random() - 0.5) * 2.2;
-          vy = 1.6 + Math.random() * 3.0;
-        }
-        this.particles.push({
-          kind: isPetal ? 'petal' : 'confetti',
-          x,
-          y,
-          vx,
-          vy,
-          w: isPetal ? 9 + Math.random() * 7 : 7 + Math.random() * 6,
-          h: isPetal ? 5.5 + Math.random() * 4 : 4 + Math.random() * 3.5,
-          rot: Math.random() * Math.PI * 2,
-          vrot: (Math.random() - 0.5) * 0.14,
-          swayPhase: Math.random() * Math.PI * 2,
-          swayFreq: 0.04 + Math.random() * 0.045,
-          swayAmp: 0.6 + Math.random() * 1.1,
-          flipSpeed: 0.08 + Math.random() * 0.1,
-          color: colors[Math.floor(Math.random() * colors.length)],
-          alpha: 0.94,
-          life: 0,
-          maxLife: 190 + Math.random() * 120
-        });
-      }
-    };
-
-    spawnBatch(initialCount, false);
-
-    let ticks = 0;
-    const maxTicks = rarity === 'LR' ? 18 : rarity === 'UR' ? 14 : 10;
-    this.showerTimer = setInterval(() => {
-      if (!this.running || ticks >= maxTicks) {
-        this.stopShower();
-        return;
-      }
-      ticks += 1;
-      spawnBatch(rarity === 'LR' ? 16 : 11, true);
-    }, 240);
+    for (let i = 0; i < count; i++) {
+      const isPetal = Math.random() < 0.72;
+      const angle = -Math.PI / 2 + (Math.random() - 0.5) * 2.5;
+      const speed = 4.5 + Math.random() * 9.5;
+      this.particles.push({
+        kind: isPetal ? 'petal' : 'confetti',
+        x: cx + (Math.random() - 0.5) * Math.min(360, w * 0.65),
+        y: cy + (Math.random() - 0.5) * 140,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 1.5,
+        w: isPetal ? 9 + Math.random() * 6 : 7 + Math.random() * 5,
+        h: isPetal ? 5.5 + Math.random() * 3.5 : 4 + Math.random() * 3,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 0.22,
+        swayPhase: Math.random() * Math.PI * 2,
+        swayFreq: 0.08 + Math.random() * 0.06,
+        swayAmp: 0.5 + Math.random() * 0.9,
+        flipSpeed: 0.14 + Math.random() * 0.12,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        alpha: 0.95,
+        life: 0,
+        maxLife: 42 + Math.random() * 26 // 約0.7〜1.1秒で素早くフェードアウト
+      });
+    }
   }
 
   step() {
@@ -190,9 +160,9 @@ export class GachaParticles {
       if (p.life >= p.maxLife || p.y > h + 40) continue;
 
       const t = p.life / p.maxLife;
-      const alpha = p.alpha * (t > 0.78 ? 1 - (t - 0.78) / 0.22 : 1);
+      const alpha = p.alpha * (t > 0.42 ? Math.max(0, 1 - (t - 0.42) / 0.58) : 1);
       ctx.save();
-      ctx.globalAlpha = Math.max(0, alpha);
+      ctx.globalAlpha = alpha;
 
       if (p.kind === 'mote') {
         p.x += p.vx;
@@ -206,17 +176,17 @@ export class GachaParticles {
       } else if (p.kind === 'spark') {
         p.x += p.vx;
         p.y += p.vy;
-        p.vx *= 0.96;
-        p.vy = p.vy * 0.96 + 0.12;
+        p.vx *= 0.94;
+        p.vy = p.vy * 0.94 + 0.16;
         ctx.fillStyle = p.color;
         ctx.shadowColor = p.color;
         ctx.shadowBlur = 8;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size * (1 - t * 0.5), 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, p.size * (1 - t * 0.55), 0, Math.PI * 2);
         ctx.fill();
       } else if (p.kind === 'petal') {
-        p.vx *= 0.975;
-        p.vy = Math.min(3.6, p.vy + 0.045);
+        p.vx *= 0.96;
+        p.vy = Math.min(5.2, p.vy + 0.14);
         p.x += p.vx + Math.sin(p.life * p.swayFreq + p.swayPhase) * p.swayAmp;
         p.y += p.vy;
         p.rot += p.vrot;
@@ -226,7 +196,6 @@ export class GachaParticles {
         ctx.rotate(p.rot);
         ctx.scale(1, scaleY);
         ctx.fillStyle = p.color;
-        // 花びら形状（桜／花吹雪シルエット）
         ctx.beginPath();
         ctx.moveTo(0, -p.h);
         ctx.bezierCurveTo(p.w * 0.8, -p.h * 0.8, p.w * 0.85, p.h * 0.6, 0, p.h);
@@ -234,15 +203,15 @@ export class GachaParticles {
         ctx.closePath();
         ctx.fill();
       } else if (p.kind === 'confetti') {
-        p.vx *= 0.98;
-        p.vy = Math.min(4.2, p.vy + 0.06);
-        p.x += p.vx + Math.sin(p.life * (p.swayFreq || 0.05) + (p.swayPhase || 0)) * (p.swayAmp || 0.7);
+        p.vx *= 0.96;
+        p.vy = Math.min(5.4, p.vy + 0.16);
+        p.x += p.vx + Math.sin(p.life * (p.swayFreq || 0.08) + (p.swayPhase || 0)) * (p.swayAmp || 0.7);
         p.y += p.vy;
         p.rot += p.vrot;
         ctx.translate(p.x, p.y);
         ctx.rotate(p.rot);
         ctx.fillStyle = p.color;
-        ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h * Math.cos(p.life * (p.flipSpeed || 0.14)));
+        ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h * Math.cos(p.life * (p.flipSpeed || 0.16)));
       }
 
       ctx.restore();

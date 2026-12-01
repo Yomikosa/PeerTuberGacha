@@ -4834,4 +4834,265 @@ a:focus-visible {
   }
 }
 
+/* ==========================================================================
+   5. STRICT 63:88 TRADING CARD ASPECT RATIO EVERYWHERE (approx 5:7)
+   ========================================================================== */
+.tcg-card {
+  aspect-ratio: 63 / 88;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.tcg-card-static {
+  cursor: default;
+}
+
+.tcg-inner {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.tcg-art-wrap,
+.tcg-art-video,
+.tcg-art-person {
+  flex: 1;
+  min-height: 0;
+  aspect-ratio: auto;
+}
+
+.tcg-footer-bar {
+  flex-shrink: 0;
+}
+
+.mini-tcg,
+.mini-tcg-unowned {
+  aspect-ratio: 63 / 88;
+  width: 100%;
+  min-height: 0;
+}
+
+.mini-tcg-inner {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.mini-tcg-art,
+.mini-tcg-art-video,
+.mini-tcg-art-person {
+  flex: 1;
+  min-height: 0;
+  aspect-ratio: auto;
+}
+
+.mini-tcg-foot {
+  flex-shrink: 0;
+}
+
+.wall-tile {
+  height: auto !important;
+  aspect-ratio: 63 / 88;
+}
+
+/* ==========================================================================
+   6. RARITY BADGE DIRECTIONAL GLEAM + NEW BADGE SPOTLIGHT POP
+   ========================================================================== */
+.tcg-rarity-badge::after {
+  background: linear-gradient(
+    128deg,
+    transparent 16%,
+    rgba(255, 255, 255, 0.28) 38%,
+    rgba(255, 255, 255, 0.88) 50%,
+    rgba(255, 255, 255, 0.28) 62%,
+    transparent 84%
+  );
+  background-size: 260% 260%;
+  background-position: calc(50% + var(--tilt-x, 0) * 52% + var(--tilt-y, 0) * 20%)
+    calc(50% + var(--tilt-y, 0) * 38% - var(--tilt-x, 0) * 16%);
+  transition: background-position 0.1s ease-out;
+}
+
+@keyframes newSpotlightPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.55) translateY(-4px);
+    box-shadow: 0 0 0 0 rgba(255, 23, 68, 0.72), 0 0 0 0 rgba(255, 255, 255, 0.9);
+  }
+  42% {
+    opacity: 1;
+    transform: scale(1.36) rotate(-3deg);
+    box-shadow: 0 0 22px 4px rgba(255, 23, 68, 0.65), 0 0 12px 2px rgba(255, 255, 255, 0.85);
+  }
+  72% {
+    opacity: 1;
+    transform: scale(0.95) rotate(1deg);
+    box-shadow: 0 4px 14px rgba(255, 23, 68, 0.45);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+    box-shadow: 0 3px 10px rgba(255, 23, 68, 0.4);
+  }
+}
+
+.tcg-new-badge {
+  animation: newSpotlightPop 0.62s cubic-bezier(0.22, 1, 0.36, 1) 0.12s both;
+}
+
+.mini-tcg-new {
+  animation: newSpotlightPop 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* ==========================================================================
+   7. DETAIL OVERLAY TOP-LEFT [← もどる] PILL (SCREENSHOT 19.47.47)
+   ========================================================================== */
+.detail-back-pill {
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  z-index: 42;
+  padding: 9px 18px;
+  border-radius: var(--radius-full);
+  background: #f2f2f4;
+  color: #111114;
+  font-size: 13.5px;
+  font-weight: 900;
+  letter-spacing: 0.01em;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background 0.15s ease, transform 0.12s ease;
+}
+
+.detail-back-pill:hover {
+  background: #e6e7eb;
+}
+
+.detail-back-pill:active {
+  transform: scale(0.97);
+}
+
+.detail-back-pill svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   8. HEADER TOP-RIGHT DESIGN (MATCHING SCREENSHOT 19.48.10)
+   ========================================================================== */
+.header-inner {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.header-right {
+  gap: 14px;
+}
+
+.points-pill {
+  padding: 7px 16px 10px;
+  background: #f3f2f0;
+  box-shadow: none;
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #111114;
+  line-height: 1.1;
+}
+
+.points-pill:hover {
+  background: #eae8e5;
+}
+
+.points-pill-unit {
+  margin-left: 3px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #71717a;
+}
+
+.points-pill::after {
+  left: 12px;
+  right: 12px;
+  bottom: 4px;
+  height: 3.5px;
+  border-radius: 99px;
+}
+
+.points-pill-dot {
+  top: -2px;
+  right: -2px;
+  width: 11px;
+  height: 11px;
+  border: 2px solid #ffffff;
+}
+
+.top-nav {
+  gap: 18px;
+}
+
+.top-nav-btn {
+  padding: 10px 4px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #6b7280;
+}
+
+.top-nav-btn.is-active {
+  color: #111114;
+  font-weight: 900;
+}
+
+.top-nav-btn.is-active::after {
+  left: -4px;
+  right: -4px;
+  bottom: -9px;
+  height: 2.5px;
+  border-radius: 0;
+  background: #111114;
+}
+
+/* ==========================================================================
+   9. UNCLIPPED BACKGROUND CARD WALL ON TOP PAGE
+   ========================================================================== */
+.gacha-top-controls,
+.hero-meta-stack,
+.lower-section {
+  position: relative;
+  z-index: 6;
+}
+
+.hero-stage {
+  overflow-x: clip;
+  overflow-y: visible;
+}
+
+.card-wall-backdrop {
+  inset: auto -110px;
+  top: 50%;
+  transform: translateY(-50%) rotate(-4.5deg);
+}
+
+@media (max-width: 679px) {
+  .header-right {
+    gap: 8px;
+  }
+
+  .points-pill {
+    padding: 6px 13px 9px;
+    font-size: 13px;
+  }
+
+  .top-nav-btn {
+    padding: 2px 4px;
+    font-size: 10.5px;
+  }
+}
+
+
 
