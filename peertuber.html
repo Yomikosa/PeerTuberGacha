@@ -1,0 +1,2684 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>PeerTuberガチャ</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans JP -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Noto+Sans+JP:wght@400;500;700;800;900&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Inter"', '"Noto Sans JP"', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    :root { --bg-base: #f7f8fa; }
+    body {
+      background-color: var(--bg-base);
+      color: #18181b;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: none;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* =========================================
+       RARITY FRAMES & HOLOGRAPHIC EFFECTS
+    ========================================= */
+    .rarity-LR {
+      background: linear-gradient(135deg, #ff1b6b, #ff930f, #fff04b, #00f5a0, #00d9f5, #9b51e0, #ff1b6b);
+      background-size: 320% 320%;
+      animation: holoShift 3.2s ease infinite;
+      box-shadow: 0 10px 28px -6px rgba(255, 27, 107, 0.45), 0 0 18px rgba(0, 217, 245, 0.35);
+    }
+    .rarity-UR {
+      background: linear-gradient(135deg, #9f1239, #e11d48, #fbbf24, #be123c, #f59e0b);
+      background-size: 260% 260%;
+      animation: holoShift 4.2s ease infinite;
+      box-shadow: 0 8px 22px -5px rgba(225, 29, 72, 0.45);
+    }
+    .rarity-SSR {
+      background: linear-gradient(135deg, #b45309, #f59e0b, #fef08a, #fbbf24, #d97706);
+      background-size: 220% 220%;
+      animation: holoShift 4.8s ease infinite;
+      box-shadow: 0 8px 20px -5px rgba(245, 158, 11, 0.42);
+    }
+    .rarity-SR {
+      background: linear-gradient(135deg, #6d28d9, #a855f7, #7c3aed);
+      box-shadow: 0 6px 16px -4px rgba(124, 58, 237, 0.3);
+    }
+    .rarity-R {
+      background: linear-gradient(135deg, #1d4ed8, #3b82f6, #2563eb);
+      box-shadow: 0 4px 12px -4px rgba(37, 99, 235, 0.25);
+    }
+    .rarity-N {
+      background: linear-gradient(135deg, #cbd5e1, #e2e8f0);
+    }
+    @keyframes holoShift {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+
+    .card-shine { position: relative; overflow: hidden; }
+    .card-shine::after {
+      content: '';
+      position: absolute;
+      top: -60%; left: -120%; width: 55%; height: 220%;
+      background: linear-gradient(to right, rgba(255,255,255,0) 0%, rgba(255,255,255,0.48) 50%, rgba(255,255,255,0) 100%);
+      transform: rotate(25deg);
+      animation: shineSweep 3.2s infinite;
+      pointer-events: none;
+    }
+    @keyframes shineSweep {
+      0% { left: -120%; }
+      32%, 100% { left: 165%; }
+    }
+
+    /* =========================================
+       BOOSTER PACK (ZIGZAG CRIMP + 3D HOLO)
+    ========================================= */
+    .pack-3d-wrap { perspective: 950px; }
+    .pack-3d {
+      transform-style: preserve-3d;
+      transition: transform 0.16s ease-out, box-shadow 0.2s ease;
+      position: relative;
+    }
+    .pack-crimp-stripes {
+      background: repeating-linear-gradient(90deg, rgba(255,255,255,0.16) 0px, rgba(255,255,255,0.16) 2px, transparent 2px, transparent 5px);
+    }
+    .pack-holo-sheen {
+      background: linear-gradient(115deg, transparent 20%, rgba(255,255,255,0.22) 44%, rgba(255,255,255,0.06) 54%, transparent 72%);
+      background-size: 220% 220%;
+      animation: holoShift 5.5s ease-in-out infinite;
+    }
+    @keyframes packIdleFloat {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-4px); }
+    }
+    .animate-pack-idle { animation: packIdleFloat 3.2s ease-in-out infinite; }
+
+    @keyframes overlayPackShake {
+      0%, 100% { transform: translate(0, 0) rotate(0deg) scale(1); }
+      15% { transform: translate(-7px, -2px) rotate(-3deg) scale(1.03); }
+      30% { transform: translate(7px, 2px) rotate(3deg) scale(1.05); }
+      45% { transform: translate(-6px, 1px) rotate(-2.5deg) scale(1.07); }
+      60% { transform: translate(6px, -2px) rotate(2.5deg) scale(1.09); }
+      75% { transform: translate(-4px, 2px) rotate(-1.5deg) scale(1.1); }
+      90% { transform: translate(4px, -1px) rotate(1.5deg) scale(1.12); }
+    }
+    .animate-shake-intense { animation: overlayPackShake 0.52s ease-in-out; }
+
+    @keyframes tearLineSweep {
+      0% { width: 0%; opacity: 1; }
+      100% { width: 112%; opacity: 1; }
+    }
+    .animate-tear-line { animation: tearLineSweep 0.3s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+
+    @keyframes packTopFly {
+      0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+      100% { transform: translateY(-85px) rotate(-14deg); opacity: 0; }
+    }
+    .animate-pack-top-fly { animation: packTopFly 0.38s ease-out forwards; }
+
+    @keyframes cardFlipReveal {
+      0% { opacity: 0; transform: perspective(900px) rotateY(92deg) scale(0.76); }
+      60% { opacity: 1; transform: perspective(900px) rotateY(-7deg) scale(1.03); }
+      100% { opacity: 1; transform: perspective(900px) rotateY(0deg) scale(1); }
+    }
+    .animate-card-flip { animation: cardFlipReveal 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+
+    @keyframes cardPopGrid {
+      0% { opacity: 0; transform: scale(0.82) translateY(14px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .animate-card-grid { animation: cardPopGrid 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards; opacity: 0; }
+
+    @keyframes lightningFlash {
+      0% { opacity: 0; }
+      15% { opacity: 1; }
+      30% { opacity: 0.25; }
+      45% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+    .animate-lightning { animation: lightningFlash 0.62s ease-out forwards; }
+
+    @keyframes promoBadgePop {
+      0% { opacity: 0; transform: scale(2.2) rotate(-8deg); }
+      60% { opacity: 1; transform: scale(0.95) rotate(2deg); }
+      100% { opacity: 1; transform: scale(1) rotate(0deg); }
+    }
+    .animate-promo-badge { animation: promoBadgePop 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+
+    @keyframes beamSpin {
+      0% { transform: translate(-50%, -50%) rotate(0deg); }
+      100% { transform: translate(-50%, -50%) rotate(360deg); }
+    }
+    .animate-beam-spin { animation: beamSpin 14s linear infinite; }
+  </style>
+</head>
+<body class="min-h-screen flex justify-center bg-[#f7f8fa] text-[#18181b] selection:bg-rose-100">
+
+  <!-- Main Mobile-First Container -->
+  <div id="app" class="w-full max-w-[480px] min-h-screen flex flex-col bg-[#f7f8fa] relative">
+
+    <!-- ==================== COMPACT 1-LINE HEADER ==================== -->
+    <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-zinc-200/80 px-3 py-2">
+      <div class="flex items-center justify-between gap-1.5">
+        <!-- Left: Title + Instance & Login Badge -->
+        <div class="flex items-center gap-1.5 min-w-0">
+          <h1 class="text-[14px] sm:text-[15px] font-black tracking-tight text-zinc-900 whitespace-nowrap flex items-center gap-1">
+            <span class="inline-block w-2 h-4 rounded-sm bg-gradient-to-b from-[#f1680d] to-[#e11d48]"></span>
+            <span>PeerTuberガチャ</span>
+          </h1>
+          <button id="btn-open-instance" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-zinc-100 hover:bg-zinc-200/80 border border-zinc-200/80 text-[10px] font-bold text-zinc-600 transition max-w-[106px]" title="接続インスタンス・ログイン設定">
+            <span id="header-login-dot" class="hidden w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" title="ログイン中"></span>
+            <span id="header-instance-label" class="truncate">デモ</span>
+            <span class="text-[9px] text-zinc-400 shrink-0">▾</span>
+          </button>
+        </div>
+
+        <!-- Right: Points + 3 Nav Tabs -->
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="btn-header-pt" class="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200/90 text-amber-700 text-[11px] font-extrabold tabular-nums hover:bg-amber-100 transition" title="ポイントで引く">
+            <span id="header-points">0</span>pt
+          </button>
+          <nav class="flex items-center gap-0.5 bg-zinc-100/90 p-0.5 rounded-lg border border-zinc-200/60">
+            <button data-tab="gacha" class="top-nav-btn px-2 py-1 rounded-md text-[11px] font-extrabold bg-white text-[#e11d48] shadow-sm transition">ガチャ</button>
+            <button data-tab="collection" class="top-nav-btn px-2 py-1 rounded-md text-[11px] font-bold text-zinc-500 hover:text-zinc-800 transition">図鑑</button>
+            <button data-tab="achievements" class="top-nav-btn px-2 py-1 rounded-md text-[11px] font-bold text-zinc-500 hover:text-zinc-800 transition">実績</button>
+          </nav>
+        </div>
+      </div>
+    </header>
+
+    <!-- ==================== MODE SWITCHER BAR (VIDEO / PERSON) ==================== -->
+    <div class="px-4 pt-2.5 pb-1 bg-[#f7f8fa]">
+      <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-zinc-200/75 border border-zinc-200/80">
+        <button data-mode="video" class="mode-switch-btn py-1.5 rounded-lg text-xs font-black bg-white text-zinc-900 shadow-sm transition flex items-center justify-center gap-1.5">
+          <span>🎬</span><span>動画ガチャ</span>
+        </button>
+        <button data-mode="person" class="mode-switch-btn py-1.5 rounded-lg text-xs font-bold text-zinc-500 hover:text-zinc-800 transition flex items-center justify-center gap-1.5">
+          <span>👤</span><span>人物ガチャ</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- ==================== MAIN CONTENT ==================== -->
+    <main class="flex-1 flex flex-col px-4 pt-2 pb-8">
+
+      <!-- ==================== TAB 1: GACHA ==================== -->
+      <section id="tab-gacha" class="flex-1 flex flex-col space-y-3">
+
+        <!-- 1. Pack Selector Bar (Horizontal Scroll) -->
+        <div id="pack-pills" class="flex items-stretch gap-1.5 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4"></div>
+
+        <!-- 2. Lead Copy -->
+        <p id="gacha-lead-copy" class="text-[11px] text-zinc-500 leading-relaxed text-center px-2">
+          パックを開けると実在のPeerTube動画がカードで出てくる。<br class="sm:hidden" />再生数が多いほどレア。何回引いても無料。
+        </p>
+
+        <!-- 3. Main Visual: Booster Pack (Zigzag Crimp + 3D Holo) -->
+        <div class="flex flex-col items-center justify-center py-0.5">
+          <div id="pack-3d-wrap" class="pack-3d-wrap">
+            <button id="main-pack-btn" class="pack-3d animate-pack-idle w-[176px] h-[248px] cursor-pointer focus:outline-none group flex flex-col" aria-label="パックを開封する">
+              <!-- Top Zigzag Edge -->
+              <svg class="w-full h-[7px] shrink-0 block" viewBox="0 0 180 7" preserveAspectRatio="none">
+                <polygon id="pack-zigzag-top" points="0,7 5,0 10,7 15,0 20,7 25,0 30,7 35,0 40,7 45,0 50,7 55,0 60,7 65,0 70,7 75,0 80,7 85,0 90,7 95,0 100,7 105,0 110,7 115,0 120,7 125,0 130,7 135,0 140,7 145,0 150,7 155,0 160,7 165,0 170,7 175,0 180,7" fill="#271a22"/>
+              </svg>
+
+              <!-- Pack Body -->
+              <div id="pack-body-visual" class="relative flex-1 w-full overflow-hidden shadow-[0_18px_36px_-10px_rgba(24,24,27,0.35)] border-x border-white/20 flex flex-col justify-between">
+                <div class="h-3 w-full pack-crimp-stripes border-b border-white/20 shrink-0"></div>
+                <div class="pointer-events-none absolute inset-0 pack-holo-sheen opacity-70 group-hover:opacity-100 transition"></div>
+                <div class="pointer-events-none absolute -top-10 -right-10 w-28 h-28 rounded-full bg-white/15 blur-2xl"></div>
+                <div class="pointer-events-none absolute -bottom-10 -left-10 w-28 h-28 rounded-full bg-black/25 blur-2xl"></div>
+
+                <div class="relative z-10 flex-1 flex flex-col items-center justify-between py-4 px-3.5 text-white">
+                  <div class="w-full flex items-center justify-between text-[9px] font-black tracking-widest text-white/75 uppercase">
+                    <span id="pack-mode-tag">VIDEO</span>
+                    <span id="pack-vol-tag" class="px-1.5 py-0.5 rounded bg-black/25">ALL</span>
+                  </div>
+
+                  <div class="flex flex-col items-center text-center my-auto">
+                    <div id="pack-center-icon" class="w-12 h-12 rounded-2xl bg-white/15 border border-white/30 backdrop-blur-sm flex items-center justify-center shadow-lg mb-2.5">
+                      <svg class="w-6 h-6 text-white" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                    </div>
+                    <div id="pack-title-main" class="text-[16px] font-black tracking-tight leading-tight drop-shadow-sm">全動画 PACK</div>
+                    <div id="pack-range-pill" class="mt-1.5 px-2.5 py-0.5 rounded-full bg-black/30 border border-white/20 text-[10px] font-bold text-amber-200 backdrop-blur-sm">
+                      すべての再生数帯
+                    </div>
+                  </div>
+
+                  <div class="text-[10px] font-bold text-white/80 tracking-wider">タップして開封</div>
+                </div>
+
+                <div class="h-3 w-full pack-crimp-stripes border-t border-white/20 shrink-0"></div>
+              </div>
+
+              <!-- Bottom Zigzag Edge -->
+              <svg class="w-full h-[7px] shrink-0 block" viewBox="0 0 180 7" preserveAspectRatio="none">
+                <polygon id="pack-zigzag-bot" points="0,0 5,7 10,0 15,7 20,0 25,7 30,0 35,7 40,0 45,7 50,0 55,7 60,0 65,7 70,0 75,7 80,0 85,7 90,0 95,7 100,0 105,7 110,0 115,7 120,0 125,7 130,0 135,7 140,0 145,7 150,0 155,7 160,0 165,7 170,0 175,7 180,0" fill="#271a22"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- 4. Pack Progress & History Bar -->
+        <div class="space-y-1.5 pt-0.5">
+          <div class="flex items-center justify-between text-xs px-0.5">
+            <span id="pack-progress-text" class="font-extrabold text-zinc-800">全動画パック 0 / 40本</span>
+            <button id="btn-open-history" class="text-[11px] font-bold text-zinc-500 hover:text-[#e11d48] transition">履歴 ›</button>
+          </div>
+          <div class="w-full h-1.5 bg-zinc-200/80 rounded-full overflow-hidden">
+            <div id="pack-progress-bar" class="h-full bg-gradient-to-r from-[#f1680d] to-[#e11d48] rounded-full transition-all duration-500" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- 5. Drop Rate Line -->
+        <div class="text-[10px] text-zinc-400 font-medium text-center tracking-tight">
+          排出率 LR 0.5% ／ UR 1.5% ／ SSR 6.0% ／ SR 12.0% ／ R 30.0% ／ N 50.0%
+        </div>
+
+        <!-- 6. Animation Speed Toggle + Mute Icon -->
+        <div class="flex items-center justify-center gap-2">
+          <button id="btn-anim-mode" class="px-3.5 py-1.5 rounded-full bg-white border border-zinc-200/90 text-[11px] font-bold text-zinc-600 hover:bg-zinc-50 shadow-2xs transition">
+            <span id="anim-mode-text">演出：全部見る ▸</span>
+          </button>
+          <button id="btn-sound-toggle" class="w-8 h-8 rounded-full bg-white border border-zinc-200/90 text-zinc-600 hover:bg-zinc-50 flex items-center justify-center text-xs shadow-2xs transition" title="効果音 ON/OFF">
+            <span id="sound-icon">🔊</span>
+          </button>
+        </div>
+
+        <!-- 7. Gacha Action Buttons -->
+        <div class="space-y-2 pt-0.5">
+          <div class="grid grid-cols-12 gap-2">
+            <button id="btn-pull-1" class="col-span-7 py-3.5 px-4 rounded-2xl bg-[#e11d48] hover:bg-[#be123c] text-white font-black text-[15px] shadow-[0_6px_16px_-4px_rgba(225,29,72,0.45)] active:scale-[0.98] transition flex flex-col items-center justify-center leading-tight">
+              <span>1回引く</span>
+              <span class="text-[10px] font-semibold text-rose-100 mt-0.5">無料</span>
+            </button>
+            <button id="btn-pull-10" class="col-span-5 py-3.5 px-2.5 rounded-2xl bg-zinc-200/90 hover:bg-zinc-200 text-zinc-700 font-extrabold text-[13px] border border-zinc-300/80 active:scale-[0.98] transition flex flex-col items-center justify-center leading-tight">
+              <span id="btn-pull-10-label">🔒10連 150pt</span>
+              <span id="btn-pull-10-sub" class="text-[9px] font-bold text-zinc-500 mt-0.5">解放でずっと無料</span>
+            </button>
+          </div>
+          <button id="btn-open-point-gacha" class="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-zinc-50 border border-zinc-200/90 text-zinc-800 font-extrabold text-xs shadow-2xs active:scale-[0.99] transition flex items-center justify-center gap-1.5">
+            <span class="text-[#f1680d]">✦</span>
+            <span>ポイントで引く</span>
+            <span class="text-[10px] font-bold text-zinc-400">（新顔確定・レア確定・指名交換）</span>
+          </button>
+        </div>
+
+        <!-- 8. Footer Links -->
+        <footer class="mt-auto pt-4 pb-2 text-center space-y-2 border-t border-zinc-200/70">
+          <div class="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-[11px] font-bold text-zinc-500">
+            <button id="footer-btn-showcase" class="hover:text-zinc-900 transition">🏆 飾り棚</button>
+            <span class="text-zinc-300">・</span>
+            <button id="footer-btn-search" class="hover:text-zinc-900 transition">この動画/人いる？ 検索</button>
+            <span class="text-zinc-300">・</span>
+            <button id="footer-btn-transfer" class="hover:text-zinc-900 transition">記録の引き継ぎ</button>
+            <span class="text-zinc-300">・</span>
+            <button id="footer-btn-reset" class="hover:text-[#e11d48] transition">記録をリセット</button>
+          </div>
+          <p class="text-[10px] text-zinc-400 leading-relaxed">
+            PeerTube公開APIを利用した非公式ファンツールです。<br />
+            記録はブラウザにインスタンスごとに自動保存されます（パスワードは保存されません）。
+          </p>
+        </footer>
+      </section>
+
+      <!-- ==================== TAB 2: COLLECTION (図鑑) ==================== -->
+      <section id="tab-collection" class="hidden space-y-3">
+        <!-- Top Row: Showcase + Search -->
+        <div class="flex items-center justify-between gap-2">
+          <button id="btn-open-showcase" class="px-3 py-2 rounded-xl bg-white border border-zinc-200/90 shadow-2xs text-xs font-extrabold text-zinc-800 hover:bg-zinc-50 transition flex items-center gap-1.5 shrink-0">
+            <span>🏆 飾り棚</span>
+            <span id="showcase-count-badge" class="text-[10px] font-bold text-[#e11d48] bg-rose-50 px-1.5 py-0.5 rounded-md">0/9</span>
+          </button>
+          <input id="col-search-input" type="text" placeholder="タイトル・名前で検索..." class="w-full px-3 py-2 rounded-xl bg-white border border-zinc-200/90 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-rose-500/30" />
+        </div>
+
+        <!-- Filters -->
+        <div class="bg-white rounded-2xl p-3 border border-zinc-200/80 shadow-2xs space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex bg-zinc-100 p-0.5 rounded-xl text-[11px] font-extrabold">
+              <button data-own="owned" class="col-own-btn px-3 py-1 rounded-lg text-zinc-500 transition">持っている</button>
+              <button data-own="all" class="col-own-btn px-3 py-1 rounded-lg bg-white text-zinc-900 shadow-sm transition">全部</button>
+            </div>
+            <button id="btn-col-fav-only" class="px-2.5 py-1.5 rounded-xl border border-zinc-200 text-[11px] font-bold text-zinc-600 hover:bg-rose-50 transition">
+              ♥ お気に入りだけ
+            </button>
+          </div>
+
+          <div class="grid grid-cols-3 gap-1.5">
+            <select id="col-rarity-filter" class="text-[11px] font-bold bg-zinc-100 text-zinc-700 rounded-xl px-2 py-1.5 focus:outline-none">
+              <option value="ALL">全レア</option>
+              <option value="LR">LR</option>
+              <option value="UR">UR</option>
+              <option value="SSR">SSR</option>
+              <option value="SR">SR</option>
+              <option value="R">R</option>
+              <option value="N">N</option>
+            </select>
+            <select id="col-pack-filter" class="text-[11px] font-bold bg-zinc-100 text-zinc-700 rounded-xl px-2 py-1.5 focus:outline-none"></select>
+            <select id="col-sort" class="text-[11px] font-bold bg-zinc-100 text-zinc-700 rounded-xl px-2 py-1.5 focus:outline-none">
+              <option value="rank">人気順</option>
+              <option value="count">所持数順</option>
+              <option value="no">図鑑順</option>
+            </select>
+          </div>
+
+          <!-- Video-only Privacy Filter -->
+          <div id="col-privacy-wrap" class="flex items-center gap-1.5 pt-0.5">
+            <span class="text-[10px] font-bold text-zinc-400 shrink-0">公開範囲:</span>
+            <select id="col-privacy-filter" class="flex-1 text-[11px] font-bold bg-zinc-100 text-zinc-700 rounded-xl px-2 py-1 focus:outline-none">
+              <option value="ALL">すべて</option>
+              <option value="restricted">🔒 ログイン限定・非公開・限定公開のみ</option>
+              <option value="public">公開動画のみ</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Collection Grid -->
+        <div id="collection-grid" class="grid grid-cols-2 gap-2.5"></div>
+        <div id="collection-empty" class="hidden py-12 text-center text-xs text-zinc-400 font-bold">
+          条件に一致するカードがありません
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: ACHIEVEMENTS (実績) ==================== -->
+      <section id="tab-achievements" class="hidden space-y-3">
+        <div class="bg-white rounded-2xl p-4 border border-zinc-200/80 shadow-2xs flex items-center justify-between">
+          <div>
+            <h2 class="text-sm font-black text-zinc-900">実績ミッション</h2>
+            <p class="text-[11px] text-zinc-500 mt-0.5">達成すると自動でポイントがもらえます</p>
+          </div>
+          <div class="text-right">
+            <div id="ach-summary-count" class="text-base font-black text-[#e11d48] tabular-nums">0 / 18</div>
+            <div class="text-[10px] font-bold text-zinc-400">達成済み</div>
+          </div>
+        </div>
+        <div id="achievements-list" class="space-y-2"></div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- =========================================================================
+       FULL-SCREEN GACHA OPENING & REVEAL OVERLAY
+  ========================================================================= -->
+  <div id="gacha-overlay" class="fixed inset-0 z-50 hidden flex-col items-center justify-center bg-zinc-950/95 backdrop-blur-md p-4 overflow-y-auto">
+    <div id="overlay-beam" class="pointer-events-none fixed top-1/2 left-1/2 w-[520px] h-[520px] rounded-full opacity-0 transition-opacity duration-500 blur-3xl animate-beam-spin"></div>
+    <svg id="promo-lightning" class="pointer-events-none fixed inset-0 w-full h-full z-40 hidden" viewBox="0 0 100 100" preserveAspectRatio="none">
+      <polyline points="20,0 45,32 35,38 62,70 50,74 78,100" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+      <polyline points="80,0 55,28 66,34 40,66 52,72 24,100" fill="none" stroke="#fde047" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" />
+    </svg>
+    <div id="overlay-flash" class="pointer-events-none fixed inset-0 z-50 bg-white opacity-0 transition-opacity duration-300"></div>
+
+    <!-- Stage 1: Pack Tear Animation -->
+    <div id="overlay-pack-stage" class="relative z-20 flex flex-col items-center justify-center">
+      <div id="overlay-promo-badge" class="hidden mb-4 px-4 py-1.5 rounded-full bg-gradient-to-r from-amber-400 via-yellow-200 to-amber-500 text-zinc-950 font-black text-sm tracking-widest shadow-xl">
+        ⚡ 昇格!! ⚡
+      </div>
+      <div id="overlay-pack-box" class="relative w-44 h-64 rounded-2xl bg-gradient-to-br from-zinc-900 via-rose-950 to-zinc-900 border border-white/25 shadow-2xl overflow-hidden">
+        <div id="overlay-pack-top" class="relative h-12 bg-white/10 border-b border-dashed border-white/40 flex items-center justify-center">
+          <span class="text-[10px] font-black tracking-widest text-white/70">PEERTUBE PACK</span>
+        </div>
+        <div id="overlay-tear-line" class="absolute top-12 left-0 h-1 bg-white shadow-[0_0_16px_#fff,0_0_32px_#fde047] w-0 z-30"></div>
+        <div class="h-52 flex flex-col items-center justify-center p-5 text-white text-center">
+          <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#f1680d] to-[#e11d48] flex items-center justify-center shadow-lg mb-3">
+            <svg class="w-8 h-8 text-white" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+          </div>
+          <div class="text-sm font-black">PeerTuberガチャ</div>
+        </div>
+      </div>
+      <p id="overlay-status-text" class="mt-5 text-xs font-bold text-white/80 tracking-wider">開封中...</p>
+    </div>
+
+    <!-- Stage 2: Single Card Reveal -->
+    <div id="overlay-single-stage" class="hidden relative z-20 w-full max-w-[340px] flex-col items-center">
+      <div id="single-promo-tag" class="hidden mb-2.5 px-3 py-1 rounded-full bg-gradient-to-r from-amber-400 to-[#e11d48] text-white text-xs font-black tracking-wider shadow-lg">
+        ✨ 昇格演出で獲得！
+      </div>
+      <div id="single-card-slot" class="w-full"></div>
+      <div id="single-pts-earned" class="mt-3 text-xs font-extrabold text-amber-300"></div>
+      <div class="mt-4 w-full grid grid-cols-2 gap-2.5">
+        <button id="btn-overlay-again-1" class="py-3 rounded-xl bg-[#e11d48] text-white text-xs font-extrabold hover:bg-[#be123c] transition">もう一度引く</button>
+        <button id="btn-overlay-close-1" class="py-3 rounded-xl bg-white/15 text-white text-xs font-bold hover:bg-white/25 transition">閉じる</button>
+      </div>
+    </div>
+
+    <!-- Stage 3: 10-Pull Grid Reveal -->
+    <div id="overlay-multi-stage" class="hidden relative z-20 w-full max-w-[440px] flex-col items-center my-auto py-4">
+      <div class="w-full flex items-center justify-between mb-3 px-1">
+        <h3 class="text-sm font-black text-white">10連ガチャ結果</h3>
+        <span id="multi-pts-earned" class="text-xs font-extrabold text-amber-300"></span>
+      </div>
+      <div id="multi-card-grid" class="w-full grid grid-cols-2 gap-2.5 max-h-[68vh] overflow-y-auto pr-0.5"></div>
+      <div class="mt-4 w-full grid grid-cols-2 gap-2.5">
+        <button id="btn-overlay-again-10" class="py-3 rounded-xl bg-[#e11d48] text-white text-xs font-extrabold hover:bg-[#be123c] transition">もう一度10連</button>
+        <button id="btn-overlay-close-10" class="py-3 rounded-xl bg-white/15 text-white text-xs font-bold hover:bg-white/25 transition">閉じる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       UNIFIED CARD DETAIL MODAL (VIDEO & PERSON)
+  ========================================================================= -->
+  <div id="detail-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/65 backdrop-blur-sm p-4">
+    <div id="detail-frame" class="w-full max-w-[360px] rounded-3xl p-[3px] shadow-2xl animate-card-flip">
+      <div class="bg-white rounded-[21px] overflow-hidden">
+        <!-- Video Header -->
+        <div id="detail-video-header" class="relative aspect-video bg-zinc-900 overflow-hidden">
+          <img id="detail-thumb" src="" alt="" class="w-full h-full object-cover" />
+          <button class="btn-close-detail absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-black/55 hover:bg-black/75 text-white flex items-center justify-center text-xs transition">✕</button>
+          <div class="absolute top-2.5 left-2.5 flex flex-wrap items-center gap-1">
+            <span id="detail-v-rarity" class="px-2 py-0.5 rounded-md text-[10px] font-black shadow">SSR</span>
+            <span id="detail-v-tier" class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-black/60 text-white backdrop-blur-sm">人気</span>
+            <span id="detail-v-privacy" class="hidden px-2 py-0.5 rounded-md text-[10px] font-black bg-amber-500 text-zinc-950 shadow">🔒 ログイン限定</span>
+          </div>
+          <span id="detail-duration" class="absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-black/75 text-white text-[10px] font-bold tabular-nums">12:34</span>
+        </div>
+
+        <!-- Person Header -->
+        <div id="detail-person-header" class="hidden relative bg-gradient-to-br from-zinc-900 via-zinc-800 to-rose-950 p-5 text-center text-white">
+          <button class="btn-close-detail absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center text-xs transition">✕</button>
+          <div class="flex items-center justify-center gap-1.5 mb-3">
+            <span id="detail-p-rarity" class="px-2 py-0.5 rounded-md text-[10px] font-black shadow">SSR</span>
+            <span id="detail-p-cat" class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-white/15 text-white">テック・解説</span>
+          </div>
+          <img id="detail-avatar" src="" alt="" class="w-20 h-20 rounded-full object-cover mx-auto border-4 border-white/25 shadow-xl bg-zinc-700" />
+        </div>
+
+        <!-- Info Body -->
+        <div class="p-4 space-y-3">
+          <div>
+            <h3 id="detail-title" class="text-sm font-black text-zinc-900 leading-snug line-clamp-2"></h3>
+            <div class="mt-1 flex items-center justify-between text-[11px] text-zinc-500">
+              <span id="detail-sub-left" class="font-bold truncate pr-2"></span>
+              <span id="detail-sub-right" class="font-black text-zinc-800 shrink-0 tabular-nums"></span>
+            </div>
+          </div>
+
+          <!-- Person Stats Row -->
+          <div id="detail-person-stats" class="hidden grid grid-cols-3 gap-1.5 text-center">
+            <div class="bg-zinc-50 rounded-xl p-2 border border-zinc-100">
+              <div class="text-[9px] font-bold text-zinc-400">フォロワー</div>
+              <div id="detail-p-followers" class="text-xs font-black text-zinc-900 tabular-nums">0</div>
+            </div>
+            <div class="bg-zinc-50 rounded-xl p-2 border border-zinc-100">
+              <div class="text-[9px] font-bold text-zinc-400">総再生数</div>
+              <div id="detail-p-views" class="text-xs font-black text-zinc-900 tabular-nums">0</div>
+            </div>
+            <div class="bg-zinc-50 rounded-xl p-2 border border-zinc-100">
+              <div class="text-[9px] font-bold text-zinc-400">動画本数</div>
+              <div id="detail-p-videos" class="text-xs font-black text-zinc-900 tabular-nums">0</div>
+            </div>
+          </div>
+
+          <p id="detail-desc" class="text-[11px] text-zinc-600 leading-relaxed max-h-20 overflow-y-auto whitespace-pre-line bg-zinc-50 rounded-xl p-2.5 border border-zinc-100"></p>
+
+          <div class="flex items-center justify-between text-[10px] font-bold text-zinc-400">
+            <span id="detail-no">No.001 / 040</span>
+            <span id="detail-owned">所持数: 1</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <a id="btn-detail-link" href="#" target="_blank" rel="noopener noreferrer" class="col-span-2 py-2.5 px-3 rounded-xl bg-[#e11d48] hover:bg-[#be123c] text-white text-xs font-extrabold transition flex items-center justify-center gap-1">
+              <span id="detail-link-label">▶ PeerTubeで開く ↗</span>
+            </a>
+            <button id="btn-detail-fav" class="py-2 px-3 rounded-xl border border-zinc-200 text-xs font-bold text-zinc-700 hover:bg-rose-50 transition">
+              <span id="detail-fav-label">♡ お気に入り</span>
+            </button>
+            <button id="btn-detail-showcase" class="py-2 px-3 rounded-xl border border-zinc-200 text-xs font-bold text-zinc-700 hover:bg-amber-50 transition">
+              <span id="detail-showcase-label">🏆 飾り棚</span>
+            </button>
+            <button id="btn-detail-share" class="col-span-2 py-2 px-3 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-xs font-bold transition">
+              シェア文をコピー
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       POINT GACHA & DIRECT NOMINATION MODAL
+  ========================================================================= -->
+  <div id="point-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+    <div class="w-full max-w-[400px] bg-white rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[86vh]">
+      <div class="p-4 border-b border-zinc-100 flex items-center justify-between">
+        <div>
+          <h3 id="point-modal-title" class="text-sm font-black text-zinc-900">ポイントで引く・指名交換</h3>
+          <p class="text-[11px] font-bold text-amber-600">所持ポイント: <span id="point-modal-balance">0</span>pt</p>
+        </div>
+        <button id="btn-close-point" class="w-8 h-8 rounded-full bg-zinc-100 text-zinc-500 hover:bg-zinc-200 flex items-center justify-center">✕</button>
+      </div>
+
+      <div class="p-4 overflow-y-auto space-y-4">
+        <div class="grid grid-cols-2 gap-2">
+          <button data-pt-pull="new" class="pt-pull-btn p-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100/70 text-left transition">
+            <div class="text-xs font-black text-emerald-900">新顔確定</div>
+            <div class="text-[10px] text-emerald-700 mt-0.5">未所持カードが確定</div>
+            <div class="mt-2 text-xs font-black text-emerald-700">40pt</div>
+          </button>
+          <button data-pt-pull="SR" class="pt-pull-btn p-3 rounded-2xl border border-violet-200 bg-violet-50/70 hover:bg-violet-100/70 text-left transition">
+            <div class="text-xs font-black text-violet-900">SR以上確定</div>
+            <div class="text-[10px] text-violet-700 mt-0.5">SR〜LRから1枚</div>
+            <div class="mt-2 text-xs font-black text-violet-700">80pt</div>
+          </button>
+          <button data-pt-pull="SSR" class="pt-pull-btn p-3 rounded-2xl border border-amber-200 bg-amber-50/70 hover:bg-amber-100/70 text-left transition">
+            <div class="text-xs font-black text-amber-900">SSR以上確定</div>
+            <div class="text-[10px] text-amber-700 mt-0.5">SSR〜LRから1枚</div>
+            <div class="mt-2 text-xs font-black text-amber-700">200pt</div>
+          </button>
+          <button data-pt-pull="UR" class="pt-pull-btn p-3 rounded-2xl border border-rose-200 bg-rose-50/70 hover:bg-rose-100/70 text-left transition">
+            <div class="text-xs font-black text-rose-900">UR以上確定</div>
+            <div class="text-[10px] text-rose-700 mt-0.5">URまたはLRが確定</div>
+            <div class="mt-2 text-xs font-black text-rose-700">500pt</div>
+          </button>
+        </div>
+
+        <div class="space-y-2 pt-2 border-t border-zinc-100">
+          <h4 class="text-xs font-black text-zinc-900">指名交換（好きなカードを直接獲得）</h4>
+          <input id="nomination-search" type="text" placeholder="タイトル・チャンネル名で検索..." class="w-full px-3 py-2 text-xs bg-zinc-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500/30" />
+          <div id="nomination-list" class="space-y-1.5 max-h-56 overflow-y-auto"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       3x3 SHOWCASE MODAL (飾り棚 - 動画・人物どちらも飾れる)
+  ========================================================================= -->
+  <div id="showcase-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/65 backdrop-blur-sm p-4">
+    <div class="w-full max-w-[420px] bg-zinc-900 text-white rounded-3xl overflow-hidden shadow-2xl">
+      <div class="p-4 border-b border-white/10 flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-black">🏆 わたしの飾り棚</h3>
+          <p class="text-[11px] text-zinc-400">動画・人物カードを最大9枚ディスプレイ</p>
+        </div>
+        <button id="btn-close-showcase" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center">✕</button>
+      </div>
+      <div class="p-4">
+        <div id="showcase-grid" class="grid grid-cols-3 gap-2"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       HISTORY MODAL (履歴)
+  ========================================================================= -->
+  <div id="history-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+    <div class="w-full max-w-[380px] bg-white rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[80vh]">
+      <div class="p-4 border-b border-zinc-100 flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-black text-zinc-900">ガチャ履歴</h3>
+          <p id="history-total-label" class="text-[11px] text-zinc-500 font-bold">累計 0 回</p>
+        </div>
+        <button id="btn-close-history" class="w-8 h-8 rounded-full bg-zinc-100 text-zinc-500 flex items-center justify-center">✕</button>
+      </div>
+      <div id="history-list" class="p-4 overflow-y-auto divide-y divide-zinc-100"></div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       "この動画/人いる？" SEARCH MODAL
+  ========================================================================= -->
+  <div id="search-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+    <div class="w-full max-w-[380px] bg-white rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[80vh]">
+      <div class="p-4 border-b border-zinc-100 flex items-center justify-between">
+        <h3 class="text-sm font-black text-zinc-900">🔍 この動画/人いる？ 検索</h3>
+        <button id="btn-close-search" class="w-8 h-8 rounded-full bg-zinc-100 text-zinc-500 flex items-center justify-center">✕</button>
+      </div>
+      <div class="p-4 space-y-3 overflow-y-auto">
+        <input id="who-search-input" type="text" placeholder="動画タイトルやチャンネル名を入力..." class="w-full px-3.5 py-2.5 text-xs bg-zinc-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500/30" />
+        <div id="who-search-results" class="space-y-1.5"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       DATA TRANSFER MODAL (PTG3)
+  ========================================================================= -->
+  <div id="transfer-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+    <div class="w-full max-w-[380px] bg-white rounded-3xl p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-black text-zinc-900">記録の引き継ぎ</h3>
+        <button id="btn-close-transfer" class="w-8 h-8 rounded-full bg-zinc-100 text-zinc-500 flex items-center justify-center">✕</button>
+      </div>
+      <div class="space-y-2">
+        <div class="text-xs font-bold text-zinc-700">1. 引き継ぎコードをコピー</div>
+        <button id="btn-copy-transfer" class="w-full py-2.5 rounded-xl bg-zinc-900 text-white text-xs font-bold hover:bg-zinc-800 transition">引き継ぎコード（PTG3-...）をコピー</button>
+      </div>
+      <div class="space-y-2 pt-2 border-t border-zinc-100">
+        <div class="text-xs font-bold text-zinc-700">2. コードを入力して復元</div>
+        <textarea id="transfer-input" rows="3" placeholder="PTG3-..." class="w-full p-2.5 text-xs bg-zinc-100 rounded-xl font-mono focus:outline-none focus:ring-2 focus:ring-rose-500/30"></textarea>
+        <button id="btn-import-transfer" class="w-full py-2.5 rounded-xl bg-[#e11d48] text-white text-xs font-bold hover:bg-[#be123c] transition">このコードで復元する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       PEERTUBE INSTANCE & LOGIN MODAL
+  ========================================================================= -->
+  <div id="instance-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+    <div class="w-full max-w-[410px] bg-white rounded-3xl p-5 shadow-2xl space-y-3.5 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-black text-zinc-900">PeerTubeインスタンス接続</h3>
+        <button id="btn-close-instance" class="w-8 h-8 rounded-full bg-zinc-100 text-zinc-500 flex items-center justify-center">✕</button>
+      </div>
+
+      <p class="text-[11px] text-zinc-500 leading-relaxed">
+        ドメインを入力すると、動画データ（再生回数別パック）と人物（チャンネル）データを同時に自動取得します。
+      </p>
+
+      <!-- Domain Input -->
+      <div class="flex gap-2">
+        <input id="input-instance-host" type="text" placeholder="例: tilvids.com" class="flex-1 px-3 py-2.5 text-xs bg-zinc-100 rounded-xl font-bold focus:outline-none focus:ring-2 focus:ring-rose-500/30" />
+        <button id="btn-fetch-instance" class="px-4 py-2.5 rounded-xl bg-[#e11d48] text-white text-xs font-extrabold hover:bg-[#be123c] transition shrink-0">接続</button>
+      </div>
+
+      <!-- Local Only Checkbox -->
+      <label class="flex items-start gap-2 p-2.5 rounded-xl bg-zinc-50 border border-zinc-200/70 cursor-pointer select-none">
+        <input id="input-local-only" type="checkbox" checked class="mt-0.5 rounded border-zinc-300 text-[#e11d48] focus:ring-[#e11d48]" />
+        <span class="text-[11px] font-bold text-zinc-700 leading-snug">ローカルのみに絞る（isLocal=true）<span class="block text-[10px] font-medium text-zinc-400">動画・人物が少ない場合はOFFにして連合データも含められます</span></span>
+      </label>
+
+      <!-- Optional Login Section -->
+      <div class="rounded-2xl border border-zinc-200/90 bg-zinc-50/70 p-3 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <div class="text-xs font-black text-zinc-800 flex items-center gap-1.5">
+            <span>🔐 ログインして限定動画も取得（任意）</span>
+          </div>
+          <span id="login-badge-modal" class="hidden px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-extrabold">ログイン済</span>
+        </div>
+
+        <!-- Login Method Tabs -->
+        <div class="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-zinc-200/70 text-[11px] font-bold">
+          <button data-auth-tab="password" class="auth-tab-btn py-1 rounded-md bg-white text-zinc-900 shadow-2xs transition">ID / パスワード</button>
+          <button data-auth-tab="token" class="auth-tab-btn py-1 rounded-md text-zinc-500 transition">トークン直接入力</button>
+        </div>
+
+        <!-- Password Tab -->
+        <div id="auth-panel-password" class="space-y-2">
+          <input id="input-auth-user" type="text" autocomplete="username" placeholder="ユーザー名 または メールアドレス" class="w-full px-3 py-2 text-xs bg-white border border-zinc-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500/30" />
+          <input id="input-auth-pass" type="password" autocomplete="current-password" placeholder="パスワード" class="w-full px-3 py-2 text-xs bg-white border border-zinc-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500/30" />
+          <p class="text-[10px] text-zinc-400 leading-snug">
+            ※ パスワードは <code class="font-mono">localStorage</code> に一切保存せず、メモリ上のログイン処理にのみ使用します。
+          </p>
+        </div>
+
+        <!-- Token Tab -->
+        <div id="auth-panel-token" class="hidden space-y-2">
+          <input id="input-auth-token" type="password" placeholder="Bearer アクセストークンを貼り付け..." class="w-full px-3 py-2 text-xs bg-white border border-zinc-200 rounded-xl font-mono focus:outline-none focus:ring-2 focus:ring-rose-500/30" />
+          <p class="text-[10px] text-zinc-400 leading-snug">
+            ※ 2FA有効環境やSSO環境向け。取得したトークンをそのまま貼り付けて接続できます。
+          </p>
+        </div>
+
+        <button id="btn-logout-auth" class="hidden w-full py-1.5 rounded-lg bg-zinc-200 hover:bg-zinc-300 text-zinc-700 text-[11px] font-bold transition">
+          ログアウト（認証情報をクリア）
+        </button>
+      </div>
+
+      <!-- Presets -->
+      <div class="space-y-1.5">
+        <div class="text-[10px] font-bold text-zinc-400">プリセットインスタンス</div>
+        <div class="flex flex-wrap gap-1.5">
+          <button data-preset="tilvids.com" class="preset-host-btn px-2.5 py-1.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-xs font-bold text-zinc-700 transition">tilvids.com</button>
+          <button data-preset="makertube.net" class="preset-host-btn px-2.5 py-1.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-xs font-bold text-zinc-700 transition">makertube.net</button>
+          <button data-preset="peertube.tv" class="preset-host-btn px-2.5 py-1.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-xs font-bold text-zinc-700 transition">peertube.tv</button>
+          <button data-preset="framatube.org" class="preset-host-btn px-2.5 py-1.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-xs font-bold text-zinc-700 transition">framatube.org</button>
+          <button id="btn-use-demo" class="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-xs font-bold text-[#e11d48] border border-rose-200 transition">デモモード</button>
+        </div>
+      </div>
+
+      <div id="instance-status" class="hidden rounded-xl p-3 text-xs font-bold leading-relaxed"></div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       CONFIRM MODAL
+  ========================================================================= -->
+  <div id="confirm-modal" class="fixed inset-0 z-[60] hidden items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+    <div class="w-full max-w-[320px] bg-white rounded-3xl p-5 shadow-2xl space-y-4">
+      <h3 id="confirm-title" class="text-sm font-black text-zinc-900">確認</h3>
+      <p id="confirm-msg" class="text-xs text-zinc-600 leading-relaxed"></p>
+      <div class="grid grid-cols-2 gap-2">
+        <button id="btn-confirm-cancel" class="py-2.5 rounded-xl bg-zinc-100 text-zinc-700 text-xs font-bold hover:bg-zinc-200 transition">キャンセル</button>
+        <button id="btn-confirm-ok" class="py-2.5 rounded-xl bg-[#e11d48] text-white text-xs font-bold hover:bg-[#be123c] transition">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="fixed top-14 left-1/2 -translate-x-1/2 z-[70] hidden px-4 py-2 rounded-full bg-zinc-900/95 text-white text-xs font-bold shadow-xl backdrop-blur-sm whitespace-nowrap"></div>
+
+  <script>
+    /**
+     * PeerTuberガチャ - 動画ガチャ & 人物ガチャ + PeerTubeログイン対応版
+     */
+
+    // =========================================================================
+    // 1. 定数・パック定義・プライバシー定義・実績
+    // =========================================================================
+    const RARITY_ORDER = ['LR', 'UR', 'SSR', 'SR', 'R', 'N'];
+    const RARITY_META = {
+      LR:  { weight: 0.5,  ptNew: 200, ptDup: 100, nomCost: 3500, badge: 'bg-gradient-to-r from-pink-500 via-amber-400 to-cyan-400 text-white', beam: 'bg-gradient-to-tr from-pink-500 via-yellow-300 to-cyan-400' },
+      UR:  { weight: 1.5,  ptNew: 80,  ptDup: 40,  nomCost: 1600, badge: 'bg-gradient-to-r from-rose-600 via-red-500 to-amber-400 text-white', beam: 'bg-gradient-to-tr from-rose-600 via-red-500 to-amber-400' },
+      SSR: { weight: 6.0,  ptNew: 35,  ptDup: 18,  nomCost: 700,  badge: 'bg-amber-500 text-white', beam: 'bg-gradient-to-tr from-amber-400 via-yellow-200 to-orange-500' },
+      SR:  { weight: 12.0, ptNew: 16,  ptDup: 8,   nomCost: 300,  badge: 'bg-violet-600 text-white', beam: 'bg-violet-500' },
+      R:   { weight: 30.0, ptNew: 8,   ptDup: 4,   nomCost: 140,  badge: 'bg-blue-600 text-white', beam: 'bg-blue-500' },
+      N:   { weight: 50.0, ptNew: 4,   ptDup: 2,   nomCost: 60,   badge: 'bg-slate-500 text-white', beam: 'bg-slate-400' }
+    };
+
+    // 動画モード用パック（再生回数帯別）
+    const VIDEO_PACKS = [
+      { id: 'all', name: '全動画',   vol: 'ALL',    grad: 'linear-gradient(155deg, #18181b 0%, #3f1d2e 50%, #9f1239 100%)', edge: '#271a22' },
+      { id: 't0',  name: '発掘',     vol: 'TIER 1', grad: 'linear-gradient(155deg, #064e3b 0%, #059669 55%, #10b981 100%)', edge: '#065f46' },
+      { id: 't1',  name: '隠れ名作', vol: 'TIER 2', grad: 'linear-gradient(155deg, #1e3a8a 0%, #2563eb 55%, #0ea5e9 100%)', edge: '#1e40af' },
+      { id: 't2',  name: '注目',     vol: 'TIER 3', grad: 'linear-gradient(155deg, #4c1d95 0%, #7c3aed 55%, #a855f7 100%)', edge: '#5b21b6' },
+      { id: 't3',  name: '人気',     vol: 'TIER 4', grad: 'linear-gradient(155deg, #9a3412 0%, #ea580c 55%, #f59e0b 100%)', edge: '#c2410c' },
+      { id: 't4',  name: '殿堂',     vol: 'TIER 5', grad: 'linear-gradient(155deg, #881337 0%, #e11d48 50%, #f59e0b 100%)', edge: '#9f1239' }
+    ];
+
+    // 人物モード用パック（カテゴリ・規模別）
+    const PERSON_PACKS = [
+      { id: 'all',     name: '全ジャンル',   vol: 'ALL',  sub: 'すべてのチャンネル',   grad: 'linear-gradient(155deg, #18181b 0%, #312e81 50%, #be123c 100%)', edge: '#27272a' },
+      { id: 'tech',    name: 'テック・解説', vol: 'TECH', sub: 'IT・OSS・科学・教養', grad: 'linear-gradient(155deg, #0f172a 0%, #1d4ed8 55%, #06b6d4 100%)', edge: '#1e3a8a' },
+      { id: 'ent',     name: 'エンタメ・創作',vol: 'ENT',  sub: '映画・Vlog・ものづくり', grad: 'linear-gradient(155deg, #7c2d12 0%, #ea580c 55%, #f59e0b 100%)', edge: '#9a3412' },
+      { id: 'game',    name: 'ゲーム・配信', vol: 'GAME', sub: '実況・RTA・TRPG',      grad: 'linear-gradient(155deg, #4c1d95 0%, #7c3aed 55%, #ec4899 100%)', edge: '#5b21b6' },
+      { id: 'music',   name: '音楽・アート', vol: 'ART',  sub: 'シンセ・イラスト・写真', grad: 'linear-gradient(155deg, #831843 0%, #e11d48 55%, #fb7185 100%)', edge: '#9d174d' },
+      { id: 'rookie',  name: 'ルーキー・発掘',vol: 'NEW',  sub: '新進・インディーズch', grad: 'linear-gradient(155deg, #064e3b 0%, #059669 55%, #34d399 100%)', edge: '#065f46' }
+    ];
+
+    // PeerTube Privacy IDs: 1=Public, 2=Unlisted, 3=Private, 4=Internal (Login required)
+    const PRIVACY_BADGE = {
+      2: { label: '🔑 限定公開',     cls: 'bg-sky-400 text-zinc-950' },
+      3: { label: '🔒 非公開',       cls: 'bg-zinc-900 text-amber-300 border border-amber-400/50' },
+      4: { label: '🔒 ログイン限定', cls: 'bg-amber-400 text-zinc-950' }
+    };
+
+    const PACK_UNLOCK_COST = 100;
+    const MULTI_UNLOCK_COST = 150;
+
+    const ANIM_MODES = [
+      { id: 'all',   label: '演出：全部見る ▸' },
+      { id: 'short', label: '演出：短縮 ▸' },
+      { id: 'skip',  label: '演出：スキップ ▸' }
+    ];
+
+    // 18種の実績ミッション
+    const ACHIEVEMENTS = [
+      { id: 'first_pull',   title: 'はじめての開封',       desc: 'ガチャを1回引く',                     reward: 20,  max: 1,   prog: (s) => s.totalPulls },
+      { id: 'pull_10',      title: 'パック開封の虜',       desc: '累計10回ガチャを引く',                reward: 30,  max: 10,  prog: (s) => s.totalPulls },
+      { id: 'pull_50',      title: 'フェディバース探検家', desc: '累計50回ガチャを引く',                reward: 50,  max: 50,  prog: (s) => s.totalPulls },
+      { id: 'pull_100',     title: '百戦錬磨のコレクター', desc: '累計100回ガチャを引く',               reward: 80,  max: 100, prog: (s) => s.totalPulls },
+      { id: 'unlock_10',    title: '10連解禁！',           desc: '10連ガチャを解放する',                reward: 30,  max: 1,   prog: (s) => s.unlockedMulti ? 1 : 0 },
+      { id: 'unlock_vpack', title: '再生数帯パック開拓',   desc: '動画パックを1つ解放する',             reward: 30,  max: 1,   prog: (s) => s.unlockedVideoPacks.length },
+      { id: 'unlock_ppack', title: '人物ジャンル開拓',     desc: '人物パックを1つ解放する',             reward: 30,  max: 1,   prog: (s) => s.unlockedPersonPacks.length },
+      { id: 'get_sr',       title: '紫の輝き',             desc: 'SR以上のカードを獲得する',            reward: 20,  max: 1,   prog: (s, v, p) => hasAnyRarity(s, v, p, ['SR','SSR','UR','LR']) ? 1 : 0 },
+      { id: 'get_ssr',      title: '黄金の輝き',           desc: 'SSR以上のカードを獲得する',           reward: 40,  max: 1,   prog: (s, v, p) => hasAnyRarity(s, v, p, ['SSR','UR','LR']) ? 1 : 0 },
+      { id: 'get_ur',       title: '深紅のカリスマ',       desc: 'UR以上のカードを獲得する',            reward: 70,  max: 1,   prog: (s, v, p) => hasAnyRarity(s, v, p, ['UR','LR']) ? 1 : 0 },
+      { id: 'get_lr',       title: 'インスタンスの伝説',   desc: 'LRカードを獲得する',                  reward: 150, max: 1,   prog: (s, v, p) => hasAnyRarity(s, v, p, ['LR']) ? 1 : 0 },
+      { id: 'get_priv',     title: '秘密の扉を開けた',     desc: 'ログイン限定・限定公開・非公開動画を獲得', reward: 60, max: 1, prog: (s, v) => v.some(x => x.privacy > 1 && (s.ownedVideos[x.id] || 0) > 0) ? 1 : 0 },
+      { id: 'see_promo',    title: '奇跡の逆転劇',         desc: '昇格演出を目撃する',                  reward: 40,  max: 1,   prog: (s) => s.promoSeen ? 1 : 0 },
+      { id: 'showcase_9',   title: 'こだわりの飾り棚',     desc: '飾り棚の9枠をすべて埋める',           reward: 60,  max: 9,   prog: (s) => s.showcase.length },
+      { id: 'use_nom',      title: '推しを指名交換',       desc: '指名交換でカードを獲得する',          reward: 30,  max: 1,   prog: (s) => s.nominationUsed ? 1 : 0 },
+      { id: 'v_col_50',     title: '動画図鑑50%達成',      desc: '動画図鑑を50%以上埋める',             reward: 80,  max: 50,  prog: (s, v) => calcPct(s.ownedVideos, v) },
+      { id: 'p_col_50',     title: '人物図鑑50%達成',      desc: '人物図鑑を50%以上埋める',             reward: 80,  max: 50,  prog: (s, v, p) => calcPct(s.ownedPersons, p) },
+      { id: 'all_100',      title: '完全コンプリート',     desc: '動画・人物図鑑をどちらも100%にする',  reward: 200, max: 100, prog: (s, v, p) => Math.min(calcPct(s.ownedVideos, v), calcPct(s.ownedPersons, p)) }
+    ];
+
+    function hasAnyRarity(save, videos, persons, targets) {
+      return videos.some(v => (save.ownedVideos[v.id] || 0) > 0 && targets.includes(v.rarity)) ||
+             persons.some(p => (save.ownedPersons[p.id] || 0) > 0 && targets.includes(p.rarity));
+    }
+    function calcPct(ownedMap, list) {
+      if (!list.length) return 0;
+      const cnt = list.filter(item => (ownedMap[item.id] || 0) > 0).length;
+      return Math.floor((cnt / list.length) * 100);
+    }
+
+    // =========================================================================
+    // 2. Web Audio API 効果音
+    // =========================================================================
+    const SFX = {
+      ctx: null,
+      enabled: true,
+      init() {
+        if (!this.enabled) return;
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) this.ctx = new AC();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+      },
+      playTear() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const buf = this.ctx.createBuffer(1, this.ctx.sampleRate * 0.25, this.ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(1400, now);
+        filter.frequency.exponentialRampToValueAtTime(4200, now + 0.22);
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.16, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+        src.connect(filter).connect(gain).connect(this.ctx.destination);
+        src.start(now);
+      },
+      playThunder() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(160, now);
+        osc.frequency.exponentialRampToValueAtTime(38, now + 0.42);
+        gain.gain.setValueAtTime(0.22, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+        osc.connect(gain).connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.46);
+      },
+      playReveal(rarity) {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const chords = {
+          N:   [440],
+          R:   [523.25, 659.25],
+          SR:  [523.25, 659.25, 783.99],
+          SSR: [587.33, 739.99, 880, 1174.66],
+          UR:  [523.25, 659.25, 783.99, 1046.5, 1318.5],
+          LR:  [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98]
+        };
+        (chords[rarity] || chords.N).forEach((freq, idx) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = ['SSR', 'UR', 'LR'].includes(rarity) ? 'triangle' : 'sine';
+          const t = now + idx * 0.05;
+          osc.frequency.setValueAtTime(freq, t);
+          gain.gain.setValueAtTime(0.001, t);
+          gain.gain.linearRampToValueAtTime(0.13, t + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+          osc.connect(gain).connect(this.ctx.destination);
+          osc.start(t);
+          osc.stop(t + 0.52);
+        });
+      }
+    };
+
+    // =========================================================================
+    // 3. SVG 画像生成 & デモデータ（動画40本 + 人物30人）
+    // =========================================================================
+    function makeThumbSvg(title, tag, c1, c2) {
+      const safeTitle = esc(String(title || '').slice(0, 18));
+      const safeTag = esc(tag || 'VIDEO');
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180">
+        <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${c1}"/><stop offset="100%" stop-color="${c2}"/></linearGradient></defs>
+        <rect width="320" height="180" fill="url(#g)"/>
+        <circle cx="275" cy="35" r="55" fill="#fff" fill-opacity="0.1"/>
+        <circle cx="40" cy="155" r="70" fill="#000" fill-opacity="0.15"/>
+        <rect x="18" y="18" rx="8" width="90" height="22" fill="#000" fill-opacity="0.35"/>
+        <text x="63" y="33" text-anchor="middle" fill="#fff" font-family="sans-serif" font-size="11" font-weight="800">${safeTag}</text>
+        <polygon points="146,72 146,108 178,90" fill="#fff" fill-opacity="0.9"/>
+        <text x="160" y="148" text-anchor="middle" fill="#fff" font-family="sans-serif" font-size="14" font-weight="800">${safeTitle}</text>
+      </svg>`;
+      return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
+    }
+
+    function makeAvatarSvg(name, c1, c2) {
+      const ch = esc(Array.from(String(name || 'P'))[0] || 'P');
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+        <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${c1}"/><stop offset="100%" stop-color="${c2}"/></linearGradient></defs>
+        <rect width="120" height="120" fill="url(#g)"/>
+        <text x="60" y="75" text-anchor="middle" fill="#fff" font-family="sans-serif" font-size="50" font-weight="900">${ch}</text>
+      </svg>`;
+      return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
+    }
+
+    function createDemoData() {
+      const host = 'demo.peertube.local';
+      const palettes = [
+        ['#be123c', '#f59e0b'], ['#1d4ed8', '#06b6d4'], ['#6d28d9', '#ec4899'],
+        ['#047857', '#10b981'], ['#c2410c', '#fbbf24'], ['#1e293b', '#475569']
+      ];
+
+      // デモ動画 40本（うちログイン限定: privacy=4, 限定公開: privacy=2, 非公開: privacy=3 を含む）
+      const rawV = [
+        { t: '【完全解説】ActivityPubと分散型SNSの未来がすごすぎる', ch: 'Fediverse技術研究所', h: 'fediverse_lab', v: 1820000, d: 1420, tag: 'TECH', p: 1 },
+        { t: 'Blenderだけで作った10分間のサイバーパンク短編映画', ch: 'Blender短編映画館', h: 'oss_cinema', v: 1150000, d: 618, tag: '3DCG', p: 1 },
+        { t: '【会員限定】インスタンス運営の裏側とサーバー構成全公開', ch: 'Fediverse技術研究所', h: 'fediverse_lab', v: 640000, d: 1840, tag: 'INTERNAL', p: 4 },
+        { t: 'アナログシンセ1台で再現する80年代シティポップ名曲メドレー', ch: 'レトロシンセ波形録', h: 'retro_synth_jp', v: 785000, d: 845, tag: 'MUSIC', p: 1 },
+        { t: 'Godot 4で1週間ローグライク開発チャレンジ【全記録】', ch: 'Godot個人開発ログ', h: 'godot_master', v: 520000, d: 1130, tag: 'GAME', p: 1 },
+        { t: '線形代数の固有値が10分で直感的にわかるアニメーション', ch: '視覚でわかる数学', h: 'math_visual', v: 390000, d: 604, tag: 'EDU', p: 1 },
+        { t: 'Linuxデスクトップを宇宙一美しくカスタマイズする手順', ch: 'Linuxデスクトップ工房', h: 'linux_daily', v: 265000, d: 932, tag: 'LINUX', p: 1 },
+        { t: 'SuperTuxKart 世界記録更新RTA（解説付き）', ch: 'OSSゲームRTA走者部', h: 'rta_foss', v: 184000, d: 750, tag: 'RTA', p: 1 },
+        { t: '【ログイン限定】未公開NG集＆Blenderシェーダー解説', ch: 'Blender短編映画館', h: 'oss_cinema', v: 142000, d: 910, tag: 'INTERNAL', p: 4 },
+        { t: '動く世界史地図：シルクロード2000年の興亡', ch: '動く世界史地図帳', h: 'history_map_jp', v: 128000, d: 1085, tag: 'HISTORY', p: 1 },
+        { t: 'ESP32と電子ペーパーで作る超省電力スマート時計', ch: '電子工作とマイコン沼', h: 'akiba_parts', v: 94000, d: 812, tag: 'DIY', p: 1 },
+        { t: '雨音とモジュラーシンセの深いアンビエント（作業用1時間）', ch: 'モジュラーシンセ実験室', h: 'modular_noise', v: 68500, d: 3600, tag: 'AMBIENT', p: 1 },
+        { t: '保護猫が初めてこたつに入った瞬間のリアクション', ch: '窓辺の三毛猫ch', h: 'cat_window', v: 51200, d: 245, tag: 'CAT', p: 1 },
+        { t: 'Rust + WebAssemblyでブラウザ画像処理エンジンを作る', ch: 'Rust & Wasm道場', h: 'rust_wasm_dev', v: 38900, d: 1260, tag: 'RUST', p: 1 },
+        { t: 'ドット絵で描く「雨の商店街」タイムラプス＆配色講座', ch: 'ドット絵アトリエ', h: 'pixel_atelier', v: 29400, d: 540, tag: 'PIXEL', p: 1 },
+        { t: '【限定公開】開発者向けライブ配信アーカイブ（2026春）', ch: 'Godot個人開発ログ', h: 'godot_master', v: 24500, d: 4200, tag: 'UNLISTED', p: 2 },
+        { t: 'ハードオフのジャンクPC-98を完全修復して起動させてみた', ch: '懐かしのPC-98修復記', h: 'retro_pc_98', v: 22100, d: 1510, tag: 'RETRO', p: 1 },
+        { t: '手網焙煎で極上のエチオピア豆を焼く静かな朝', ch: '自家焙煎珈琲の時間', h: 'coffee_roast', v: 16800, d: 488, tag: 'COFFEE', p: 1 },
+        { t: '深夜の東京タワー周辺をロードバイクで走る4K車載映像', ch: '深夜の東京ポタリング', h: 'night_cycling', v: 12400, d: 920, tag: 'VLOG', p: 1 },
+        { t: 'NeovimをゼロからLuaで構築するモダン開発環境ガイド', ch: 'Neovim設定探訪', h: 'vim_mastery', v: 9300, d: 1180, tag: 'VIM', p: 1 },
+        { t: '70年代日本のジャズフュージョン隠れ名盤レコード5選', ch: '中古レコード発掘隊', h: 'vinyl_digging', v: 7100, d: 790, tag: 'VINYL', p: 1 },
+        { t: 'オープンソースフォントの歴史と美しい日本語組版のコツ', ch: 'タイポグラフィ手帖', h: 'typeface_note', v: 5400, d: 635, tag: 'DESIGN', p: 1 },
+        { t: 'バックパック1つで冬の森へ！軽量ソロキャンプ＆焚き火飯', ch: '軽量ソロキャンプ部', h: 'camp_solo_mini', v: 4200, d: 1025, tag: 'CAMP', p: 1 },
+        { t: '【ログイン限定】サーバー内オフ会トーク＆質問コーナー', ch: 'Linuxデスクトップ工房', h: 'linux_daily', v: 3600, d: 2150, tag: 'INTERNAL', p: 4 },
+        { t: '都市部のベランダから撮影した土星の環タイムラプス', ch: 'ベランダ天体観測所', h: 'astro_tokyo', v: 3150, d: 310, tag: 'SPACE', p: 1 },
+        { t: 'ファミコン音源風チップチューンで作るRPGボス戦BGM', ch: '8bitチップチューン工房', h: 'chiptune_8bit', v: 2480, d: 215, tag: '8BIT', p: 1 },
+        { t: '分割自作キーボードの基板設計から3Dプリントまで全工程', ch: '自作キーボード設計室', h: 'mech_keyboard', v: 1890, d: 940, tag: 'KEYB', p: 1 },
+        { t: '【TRPGリプレイ】霧の洋館と消えた懐中時計 前編', ch: '卓上TRPGリプレイ劇場', h: 'trpg_replay_pt', v: 1420, d: 1680, tag: 'TRPG', p: 1 },
+        { t: '1枚の紙から折る不思議な幾何学テッセレーション', ch: '幾何学折り紙ラボ', h: 'origami_geo', v: 1080, d: 455, tag: 'ART', p: 1 },
+        { t: 'ローカル線キハ40のディーゼル走行音と雪景色の車窓', ch: 'ローカル線走行音録', h: 'train_sound', v: 820, d: 1840, tag: 'TRAIN', p: 1 },
+        { t: 'インディーローグライク名作10選を3分で高速レビュー', ch: 'ローグライク深掘りch', h: 'indie_roguelike', v: 640, d: 205, tag: 'INDIE', p: 1 },
+        { t: 'CCライセンスのビートで作る深夜のLo-Fi HipHop', ch: '作業用Lo-Fiと雨音', h: 'lofi_rain_pt', v: 490, d: 1500, tag: 'LOFI', p: 1 },
+        { t: '【限定公開】作曲途中のデモ音源スケッチ（試聴用）', ch: 'レトロシンセ波形録', h: 'retro_synth_jp', v: 320, d: 185, tag: 'UNLISTED', p: 2 },
+        { t: 'サワードウ天然酵母カンパーニュの気泡を観察する3日間', ch: '天然酵母パン焼き日記', h: 'bread_ferment', v: 280, d: 520, tag: 'BREAD', p: 1 },
+        { t: '急須で淹れる煎茶が一番甘くなるお湯の温度実験', ch: '日常の日本茶ノート', h: 'tea_ceremony_x', v: 195, d: 380, tag: 'TEA', p: 1 },
+        { t: '万年筆のブルーブラックインク6種をトモエリバーで比較', ch: '万年筆とインク沼', h: 'fountain_ink', v: 140, d: 440, tag: 'INK', p: 1 },
+        { t: '糸かがり綴じで作る小さな手製本ZINEメイキング', ch: '手製本とZINE作り', h: 'book_binding', v: 88, d: 495, tag: 'ZINE', p: 1 },
+        { t: '初めてのPeerTube動画投稿テスト＆自己紹介！', ch: 'PeerTubeはじめました', h: 'first_vlog_pt', v: 52, d: 145, tag: 'HELLO', p: 1 },
+        { t: '【非公開テスト】自分用メモ・録画設定チェック', ch: 'PeerTubeはじめました', h: 'first_vlog_pt', v: 18, d: 95, tag: 'PRIVATE', p: 3 },
+        { t: '深夜2時に思いついたチャーハンを黙々と作る動画', ch: '深夜のひとり飯', h: 'midnight_cook', v: 15, d: 224, tag: 'FOOD', p: 1 }
+      ];
+
+      const videos = rawV.map((item, i) => {
+        const pal = palettes[i % palettes.length];
+        return {
+          id: `demo-vid-${i + 1}`,
+          title: item.t,
+          channelName: item.ch,
+          channelHandle: item.h,
+          host,
+          views: item.v,
+          duration: item.d,
+          privacy: item.p,
+          description: `${item.ch}（@${item.h}）が投稿したPeerTube動画です。再生回数 ${item.v.toLocaleString()} 回。`,
+          thumbnailUrl: makeThumbSvg(item.t, item.tag, pal[0], pal[1]),
+          url: 'https://joinpeertube.org/'
+        };
+      });
+
+      // デモ人物（チャンネル）30人
+      const rawP = [
+        { n: 'Fediverse技術研究所', h: 'fediverse_lab', f: 18400, v: 2460000, vc: 84, cat: 'tech', d: 'ActivityPub・PeerTube・分散型Webの仕組みをわかりやすく解説。' },
+        { n: 'Blender短編映画館', h: 'oss_cinema', f: 14200, v: 1292000, vc: 36, cat: 'ent', d: 'オープンソースの3DCGソフトBlenderだけで制作した短編映画を公開。' },
+        { n: 'レトロシンセ波形録', h: 'retro_synth_jp', f: 9800, v: 785320, vc: 62, cat: 'music', d: '80年代アナログシンセとハードウェア音源による演奏＆解説。' },
+        { n: 'Godot個人開発ログ', h: 'godot_master', f: 8600, v: 544500, vc: 48, cat: 'game', d: 'Godot Engineを使ったインディーゲーム開発の記録とTips。' },
+        { n: '視覚でわかる数学', h: 'math_visual', f: 7400, v: 390000, vc: 29, cat: 'tech', d: '線形代数や微積分をアニメーションで直感的に理解するチャンネル。' },
+        { n: 'Linuxデスクトップ工房', h: 'linux_daily', f: 6200, v: 268600, vc: 95, cat: 'tech', d: 'LinuxディストリビューションのカスタマイズやOSSツール紹介。' },
+        { n: 'OSSゲームRTA走者部', h: 'rta_foss', f: 4900, v: 184000, vc: 41, cat: 'game', d: 'オープンソースゲームのリアルタイムアタック（RTA）と解説。' },
+        { n: '動く世界史地図帳', h: 'history_map_jp', f: 4100, v: 128000, vc: 22, cat: 'tech', d: '歴史の変遷を自作のアニメーション地図で追いかける教養チャンネル。' },
+        { n: '電子工作とマイコン沼', h: 'akiba_parts', f: 3500, v: 94000, vc: 53, cat: 'tech', d: 'ESP32・Raspberry Pi・電子ペーパーを使ったガジェット工作。' },
+        { n: 'モジュラーシンセ実験室', h: 'modular_noise', f: 2900, v: 68500, vc: 77, cat: 'music', d: 'ユーロラックと環境音を組み合わせたアンビエント音響実験。' },
+        { n: '窓辺の三毛猫ch', h: 'cat_window', f: 2400, v: 51200, vc: 112, cat: 'ent', d: '保護猫のまったりとした日常を4Kで記録しています。' },
+        { n: 'Rust & Wasm道場', h: 'rust_wasm_dev', f: 2100, v: 38900, vc: 31, cat: 'tech', d: 'RustとWebAssemblyで高速なWebアプリを作る技術解説。' },
+        { n: 'ドット絵アトリエ', h: 'pixel_atelier', f: 1850, v: 29400, vc: 44, cat: 'music', d: 'ノスタルジックなドット絵のメイキングと配色テクニック。' },
+        { n: '懐かしのPC-98修復記', h: 'retro_pc_98', f: 1600, v: 22100, vc: 28, cat: 'ent', d: 'ジャンクのレトロPCを分解・清掃・ハンダ付けで蘇らせる記録。' },
+        { n: '自家焙煎珈琲の時間', h: 'coffee_roast', f: 1320, v: 16800, vc: 39, cat: 'ent', d: '手網焙煎とハンドドリップの静かなASMR動画。' },
+        { n: '深夜の東京ポタリング', h: 'night_cycling', f: 1100, v: 12400, vc: 26, cat: 'ent', d: '夜の東京をロードバイクで巡る車載映像と街並みVlog。' },
+        { n: 'Neovim設定探訪', h: 'vim_mastery', f: 940, v: 9300, vc: 19, cat: 'tech', d: 'Luaで組むモダンなNeovim環境とプラグイン紹介。' },
+        { n: '中古レコード発掘隊', h: 'vinyl_digging', f: 780, v: 7100, vc: 33, cat: 'music', d: '70〜80年代のジャズ・フュージョン隠れ名盤をDigる。' },
+        { n: 'タイポグラフィ手帖', h: 'typeface_note', f: 650, v: 5400, vc: 15, cat: 'music', d: 'オープンソースフォントの歴史と美しい組版デザイン。' },
+        { n: '軽量ソロキャンプ部', h: 'camp_solo_mini', f: 520, v: 4200, vc: 21, cat: 'ent', d: 'バックパックひとつで楽しむULソロキャンプと焚き火飯。' },
+        { n: '8bitチップチューン工房', h: 'chiptune_8bit', f: 410, v: 2480, vc: 37, cat: 'music', d: 'ファミコン音源風オリジナルBGMとトラッカー制作画面。' },
+        { n: '卓上TRPGリプレイ劇場', h: 'trpg_replay_pt', f: 340, v: 1420, vc: 18, cat: 'game', d: '仲間内で遊んだTRPGセッションのゆっくり・立ち絵リプレイ。' },
+        { n: 'ローグライク深掘りch', h: 'indie_roguelike', f: 280, v: 640, vc: 24, cat: 'game', d: 'インディー系ローグライク・デッキ構築ゲームの高速レビュー。' },
+        { n: '作業用Lo-Fiと雨音', h: 'lofi_rain_pt', f: 230, v: 490, vc: 14, cat: 'music', d: 'CCライセンス音源で編む深夜の作業用BGM。' },
+        { n: '天然酵母パン焼き日記', h: 'bread_ferment', f: 170, v: 280, vc: 12, cat: 'rookie', d: 'サワードウとカンパーニュの発酵・焼成タイムラプス。' },
+        { n: '日常の日本茶ノート', h: 'tea_ceremony_x', f: 130, v: 195, vc: 9, cat: 'rookie', d: '急須で淹れる煎茶・ほうじ茶の美味しい温度実験。' },
+        { n: '万年筆とインク沼', h: 'fountain_ink', f: 95, v: 140, vc: 11, cat: 'rookie', d: '万年筆インクの書き比べとノートレビュー。' },
+        { n: '手製本とZINE作り', h: 'book_binding', f: 68, v: 88, vc: 7, cat: 'rookie', d: '糸かがり綴じやリソグラフで作る個人出版ZINEの記録。' },
+        { n: 'PeerTubeはじめました', h: 'first_vlog_pt', f: 42, v: 70, vc: 5, cat: 'rookie', d: 'PeerTubeでのんびり動画投稿を始めたばかりのチャンネルです。' },
+        { n: '深夜のひとり飯', h: 'midnight_cook', f: 24, v: 15, vc: 3, cat: 'rookie', d: '夜中に思いついた簡単な料理を黙々と作るチャンネル。' }
+      ];
+
+      const persons = rawP.map((item, i) => {
+        const pal = palettes[i % palettes.length];
+        return {
+          id: `${item.h}@${host}`,
+          name: item.n,
+          handle: item.h,
+          host,
+          followers: item.f,
+          totalViews: item.v,
+          videoCount: item.vc,
+          category: item.cat,
+          description: item.d,
+          avatarUrl: makeAvatarSvg(item.n, pal[0], pal[1]),
+          url: 'https://joinpeertube.org/'
+        };
+      });
+
+      return { videos, persons };
+    }
+
+    // =========================================================================
+    // 4. 状態管理 & セーブデータ (PTG3)
+    // =========================================================================
+    const STORAGE_KEY_PREFIX = 'ptg3_data_';
+    let state = {
+      host: 'demo.peertube.local',
+      authToken: null,     // メモリ上のみ（localStorageには保存しない）
+      authUser: null,
+      authTab: 'password',
+      mode: 'video',       // 'video' | 'person'
+      videos: [],
+      persons: [],
+      tierRanges: {},      // 動画モード用再生数レンジ
+      selectedVideoPack: 'all',
+      selectedPersonPack: 'all',
+      animModeIdx: 0,
+      isAnimating: false,
+      save: null,
+      colOwn: 'all',
+      colFavOnly: false,
+      colRarity: 'ALL',
+      colPack: 'ALL',
+      colPrivacy: 'ALL',
+      colSort: 'rank',
+      colSearch: '',
+      detailItem: null,    // { type: 'video'|'person', id }
+      confirmCb: null
+    };
+
+    function createEmptySave() {
+      return {
+        points: 0,
+        totalPulls: 0,
+        unlockedMulti: false,
+        unlockedVideoPacks: [],
+        unlockedPersonPacks: [],
+        ownedVideos: {},
+        ownedPersons: {},
+        favVideos: {},
+        favPersons: {},
+        showcase: [],       // [{ type: 'video'|'person', id }] max 9
+        achievements: {},
+        history: [],        // [{ type, id, title, rarity, time }]
+        promoSeen: false,
+        nominationUsed: false
+      };
+    }
+
+    function loadSave(host) {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_PREFIX + host);
+        if (raw) return Object.assign(createEmptySave(), JSON.parse(raw));
+      } catch (e) {}
+      return createEmptySave();
+    }
+
+    function persistSave() {
+      try {
+        localStorage.setItem(STORAGE_KEY_PREFIX + state.host, JSON.stringify(state.save));
+      } catch (e) {}
+    }
+
+    // =========================================================================
+    // 5. データ分類（動画: 再生数帯5パック、人物: カテゴリ5パック）
+    // =========================================================================
+    function classifyVideos(rawVideos) {
+      const sortedDesc = [...rawVideos].sort((a, b) => (b.views || 0) - (a.views || 0));
+      const n = sortedDesc.length;
+
+      const withRarity = sortedDesc.map((v, idx) => {
+        let rarity = 'N';
+        if (n <= RARITY_ORDER.length) {
+          rarity = RARITY_ORDER[Math.min(idx, RARITY_ORDER.length - 1)];
+        } else {
+          const pct = (idx + 1) / n;
+          if (idx === 0 || pct <= 0.03) rarity = 'LR';
+          else if (pct <= 0.09) rarity = 'UR';
+          else if (pct <= 0.22) rarity = 'SSR';
+          else if (pct <= 0.42) rarity = 'SR';
+          else if (pct <= 0.70) rarity = 'R';
+          else rarity = 'N';
+        }
+        return { ...v, rarity, no: idx + 1 };
+      });
+
+      // 昇順にして分位数で5帯に分類
+      const asc = [...withRarity].sort((a, b) => (a.views || 0) - (b.views || 0));
+      const buckets = { t0: [], t1: [], t2: [], t3: [], t4: [] };
+      const keys = ['t0', 't1', 't2', 't3', 't4'];
+
+      asc.forEach((v, idx) => {
+        const k = keys[Math.min(4, Math.floor((idx / Math.max(1, n)) * 5))];
+        v.pack = k;
+        buckets[k].push(v);
+      });
+
+      const ranges = { all: 'すべての再生数帯' };
+      keys.forEach((k, idx) => {
+        const arr = buckets[k];
+        if (!arr.length) ranges[k] = '対象なし';
+        else {
+          const minV = arr[0].views || 0;
+          const maxV = arr[arr.length - 1].views || 0;
+          if (idx === 4) ranges[k] = `${formatCompactViews(minV)}〜`;
+          else if (minV === maxV) ranges[k] = formatCompactViews(minV);
+          else ranges[k] = `${formatCompactViews(minV)}〜${formatCompactViews(maxV)}`;
+        }
+      });
+
+      return { videos: withRarity, tierRanges: ranges };
+    }
+
+    function guessPersonCategory(p, scoreRankPct) {
+      if (p.category && ['tech', 'ent', 'game', 'music', 'rookie'].includes(p.category)) return p.category;
+      const text = `${p.name} ${p.handle} ${p.description || ''}`.toLowerCase();
+      if (/linux|tech|code|dev|rust|python|oss|foss|math|science|linux|ai|解説|技術|科学|プログラミング/.test(text)) return 'tech';
+      if (/game|gaming|rta|play|stream|trpg|godot|minecraft|ゲーム|実況|配信/.test(text)) return 'game';
+      if (/music|synth|art|draw|pixel|lofi|piano|guitar|song|音楽|作曲|イラスト|アート|写真/.test(text)) return 'music';
+      if (scoreRankPct > 0.72) return 'rookie';
+      return 'ent';
+    }
+
+    function classifyPersons(rawPersons) {
+      const scored = rawPersons.map(p => ({
+        ...p,
+        score: (p.followers || 0) * 10 + Math.sqrt(p.totalViews || 0) * 2 + (p.videoCount || 0) * 5
+      })).sort((a, b) => b.score - a.score);
+
+      const n = scored.length;
+      return scored.map((p, idx) => {
+        let rarity = 'N';
+        if (n <= RARITY_ORDER.length) {
+          rarity = RARITY_ORDER[Math.min(idx, RARITY_ORDER.length - 1)];
+        } else {
+          const pct = (idx + 1) / n;
+          if (idx === 0 || pct <= 0.03) rarity = 'LR';
+          else if (pct <= 0.09) rarity = 'UR';
+          else if (pct <= 0.22) rarity = 'SSR';
+          else if (pct <= 0.42) rarity = 'SR';
+          else if (pct <= 0.70) rarity = 'R';
+          else rarity = 'N';
+        }
+        const pack = guessPersonCategory(p, (idx + 1) / Math.max(1, n));
+        return { ...p, rarity, pack, no: idx + 1 };
+      });
+    }
+
+    // =========================================================================
+    // 6. ユーティリティ
+    // =========================================================================
+    function formatCompactViews(num) {
+      const n = Number(num || 0);
+      if (n >= 10000) {
+        const man = n / 10000;
+        return (man >= 10 ? Math.round(man) : man.toFixed(1).replace(/\.0$/, '')) + '万回';
+      }
+      return n.toLocaleString() + '回';
+    }
+    function formatCompactNum(num) {
+      const n = Number(num || 0);
+      if (n >= 10000) return (n / 10000).toFixed(1).replace(/\.0$/, '') + '万';
+      return n.toLocaleString();
+    }
+    function formatDuration(sec) {
+      const s = Math.max(0, Math.floor(sec || 0));
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const r = s % 60;
+      if (h > 0) return `${h}:${String(m).padStart(2,'0')}:${String(r).padStart(2,'0')}`;
+      return `${m}:${String(r).padStart(2,'0')}`;
+    }
+    function esc(str) {
+      return String(str || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+    }
+    function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 2800);
+    }
+    function copyText(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+
+    // =========================================================================
+    // 7. PeerTube ログイン (OAuth) & 動画・人物同時取得
+    // =========================================================================
+    function normalizeHost(h) {
+      return String(h || '').trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '').replace(/:\d+$/, '').toLowerCase();
+    }
+    function resolveMediaUrl(path, host) {
+      if (!path) return '';
+      if (path.startsWith('http://') || path.startsWith('https://') || path.startsWith('data:')) return path;
+      return `https://${host}${path.startsWith('/') ? '' : '/'}${path}`;
+    }
+
+    // 認証付きサムネイルフォールバック（保護された画像をBlob URL化）
+    async function handleProtectedImgError(imgEl, originalUrl, fallbackSvg) {
+      if (imgEl.dataset.triedAuth) {
+        imgEl.src = fallbackSvg;
+        return;
+      }
+      imgEl.dataset.triedAuth = '1';
+      if (state.authToken && originalUrl && originalUrl.startsWith('http')) {
+        try {
+          const res = await fetch(originalUrl, { headers: { Authorization: `Bearer ${state.authToken}` } });
+          if (res.ok) {
+            const blob = await res.blob();
+            imgEl.src = URL.createObjectURL(blob);
+            return;
+          }
+        } catch (e) {}
+      }
+      imgEl.src = fallbackSvg;
+    }
+
+    async function performOAuthLogin(host, username, password) {
+      // 1. OAuth client credentials 取得
+      const cRes = await fetch(`https://${host}/api/v1/oauth-clients/local`);
+      if (!cRes.ok) throw new Error(`OAuthクライアント取得失敗 (HTTP ${cRes.status})`);
+      const cData = await cRes.json();
+
+      // 2. Password grant で access_token 取得
+      const body = new URLSearchParams({
+        client_id: cData.client_id,
+        client_secret: cData.client_secret,
+        grant_type: 'password',
+        response_type: 'code',
+        username,
+        password
+      });
+      const tRes = await fetch(`https://${host}/api/v1/users/token`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body
+      });
+      if (!tRes.ok) {
+        let detail = `HTTP ${tRes.status}`;
+        try {
+          const errJson = await tRes.json();
+          if (errJson.error_description) detail = errJson.error_description;
+        } catch (e) {}
+        throw new Error(`ログイン失敗: ${detail}`);
+      }
+      const tData = await tRes.json();
+      if (!tData.access_token) throw new Error('アクセストークンが返却されませんでした');
+      return tData.access_token;
+    }
+
+    async function connectPeerTube(rawHost) {
+      const host = normalizeHost(rawHost);
+      if (!host || !host.includes('.')) {
+        setInstanceStatus('error', '有効なドメインを入力してください（例: tilvids.com）');
+        return;
+      }
+
+      const localOnly = document.getElementById('input-local-only').checked;
+      const localParam = localOnly ? 'isLocal=true&' : '';
+
+      // ログイン処理（入力がある場合）
+      let token = state.authToken;
+      let loggedInUser = state.authUser;
+      try {
+        if (state.authTab === 'password') {
+          const u = document.getElementById('input-auth-user').value.trim();
+          const p = document.getElementById('input-auth-pass').value;
+          if (u && p) {
+            setInstanceStatus('loading', `${host} にログイン中...`);
+            token = await performOAuthLogin(host, u, p);
+            loggedInUser = u;
+            // パスワード入力欄を即座にクリア
+            document.getElementById('input-auth-pass').value = '';
+          }
+        } else {
+          const rawTok = document.getElementById('input-auth-token').value.trim().replace(/^Bearer\s+/i, '');
+          if (rawTok) {
+            token = rawTok;
+            loggedInUser = 'Token';
+          }
+        }
+      } catch (authErr) {
+        setInstanceStatus('error', authErr.message);
+        return;
+      }
+
+      const headers = token ? { Authorization: `Bearer ${token}` } : {};
+      const videoMap = new Map();
+      const personMap = new Map();
+
+      const upsertChannel = (ch, fallbackHost, addViews = 0, addVideo = 0) => {
+        if (!ch || !ch.name) return;
+        const chHost = normalizeHost(ch.host || fallbackHost);
+        if (localOnly && chHost !== host) return;
+        const key = `${ch.name.toLowerCase()}@${chHost}`;
+        const avatarPath = (ch.avatars && ch.avatars[0] && ch.avatars[0].path) || (ch.avatar && ch.avatar.path) || '';
+        const existing = personMap.get(key);
+        if (!existing) {
+          personMap.set(key, {
+            id: key,
+            name: ch.displayName || ch.name,
+            handle: ch.name,
+            host: chHost,
+            followers: typeof ch.followersCount === 'number' ? ch.followersCount : 0,
+            totalViews: addViews,
+            videoCount: addVideo,
+            description: ch.description || '',
+            avatarUrl: resolveMediaUrl(avatarPath, host) || makeAvatarSvg(ch.displayName || ch.name, '#3f3f46', '#18181b'),
+            url: ch.url || `https://${host}/c/${ch.name}/videos`
+          });
+        } else {
+          if (typeof ch.followersCount === 'number' && ch.followersCount > existing.followers) existing.followers = ch.followersCount;
+          if (ch.description && !existing.description) existing.description = ch.description;
+          if (avatarPath && existing.avatarUrl.startsWith('data:')) existing.avatarUrl = resolveMediaUrl(avatarPath, host);
+          existing.totalViews += addViews;
+          existing.videoCount += addVideo;
+        }
+      };
+
+      const upsertVideo = (v) => {
+        const uuid = v.uuid || String(v.id);
+        if (!uuid || videoMap.has(uuid)) return;
+        const ch = v.channel || v.account || {};
+        const vHost = normalizeHost(ch.host || host);
+        const thumbPath = v.thumbnailPath || v.previewPath || '';
+        const privacyId = (v.privacy && typeof v.privacy.id === 'number') ? v.privacy.id : 1;
+        const views = typeof v.views === 'number' ? v.views : 0;
+
+        videoMap.set(uuid, {
+          id: uuid,
+          title: v.name || '無題の動画',
+          channelName: ch.displayName || ch.name || '不明なチャンネル',
+          channelHandle: ch.name || 'unknown',
+          host: vHost,
+          views,
+          duration: typeof v.duration === 'number' ? v.duration : 0,
+          privacy: privacyId,
+          description: v.description || '',
+          thumbnailUrl: resolveMediaUrl(thumbPath, host) || makeThumbSvg(v.name || 'VIDEO', 'VIDEO', '#1e293b', '#475569'),
+          url: v.url || `https://${host}/w/${v.shortUUID || uuid}`
+        });
+        upsertChannel(ch, host, views, 1);
+      };
+
+      try {
+        // 1. 動画取得（人気順・新着順・低再生順）
+        const plans = [
+          { label: '人気動画', sort: '-views', pages: 2 },
+          { label: '新着動画', sort: '-publishedAt', pages: 2 },
+          { label: '低再生動画', sort: 'views', pages: 1 }
+        ];
+
+        for (const plan of plans) {
+          for (let page = 0; page < plan.pages; page++) {
+            setInstanceStatus('loading', `取得中... ${plan.label} (${page + 1}/${plan.pages}) / 動画 ${videoMap.size}本`);
+            try {
+              const res = await fetch(`https://${host}/api/v1/videos?${localParam}count=50&sort=${plan.sort}&start=${page * 50}`, { headers });
+              if (!res.ok) {
+                if (videoMap.size === 0 && plan.sort === '-views' && page === 0) throw new Error(`HTTP ${res.status}`);
+                break;
+              }
+              const data = await res.json();
+              const items = data.data || [];
+              items.forEach(upsertVideo);
+              if (items.length < 50) break;
+              await sleep(140);
+            } catch (e) {
+              if (videoMap.size === 0 && plan.sort === '-views' && page === 0) throw e;
+              break;
+            }
+          }
+        }
+
+        // 2. ログイン済みなら自分の非公開・限定公開・内部公開動画もマージ
+        if (token) {
+          setInstanceStatus('loading', 'ログイン限定・自分の動画を取得中...');
+          try {
+            const meRes = await fetch(`https://${host}/api/v1/users/me/videos?count=100`, { headers });
+            if (meRes.ok) {
+              const meData = await meRes.json();
+              (meData.data || []).forEach(upsertVideo);
+            }
+          } catch (e) { /* 失敗しても無視して続行 */ }
+        }
+
+        // 3. チャンネル一覧もページネーション取得して人物データを充実
+        for (let page = 0; page < 3; page++) {
+          setInstanceStatus('loading', `人物（チャンネル）取得中... (${page + 1}/3) / 現在 ${personMap.size}人`);
+          try {
+            const cRes = await fetch(`https://${host}/api/v1/video-channels?count=50&start=${page * 50}`, { headers });
+            if (!cRes.ok) break;
+            const cData = await cRes.json();
+            const cItems = cData.data || [];
+            cItems.forEach(ch => upsertChannel(ch, host, 0, 0));
+            if (cItems.length < 50) break;
+            await sleep(140);
+          } catch (e) { break; }
+        }
+
+        const vList = Array.from(videoMap.values());
+        const pList = Array.from(personMap.values());
+
+        if (!vList.length && !pList.length) {
+          if (localOnly) {
+            setInstanceStatus('error', 'ローカルデータが見つかりませんでした。「ローカルのみに絞る」をOFFにして再接続してみてください。');
+            return;
+          }
+          throw new Error('動画・チャンネルが見つかりませんでした');
+        }
+
+        state.authToken = token;
+        state.authUser = loggedInUser;
+        switchInstance(host, vList, pList);
+
+        const restrictedCnt = vList.filter(v => v.privacy > 1).length;
+        const msg = `${host} に接続！ 動画 ${vList.length}本（うち限定・非公開 ${restrictedCnt}本）／ 人物 ${pList.length}人`;
+        setInstanceStatus('success', msg);
+        showToast(`動画${vList.length}本・人物${pList.length}人を取得しました`);
+
+        if (!localOnly || (vList.length >= 10 && pList.length >= 5)) {
+          setTimeout(() => closeModal('instance-modal'), 900);
+        }
+      } catch (err) {
+        setInstanceStatus('error', `接続失敗 (${err.message})。CORS制限やドメイン誤りの可能性があります。`);
+      }
+    }
+
+    function setInstanceStatus(type, text) {
+      const el = document.getElementById('instance-status');
+      el.className = 'rounded-xl p-3 text-xs font-bold leading-relaxed ' + (
+        type === 'loading' ? 'bg-zinc-100 text-zinc-700' :
+        type === 'success' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
+      );
+      el.textContent = text;
+    }
+
+    function switchInstance(host, rawVideos, rawPersons) {
+      state.host = host;
+      const vRes = classifyVideos(rawVideos);
+      state.videos = vRes.videos;
+      state.tierRanges = vRes.tierRanges;
+      state.persons = classifyPersons(rawPersons);
+      state.save = loadSave(host);
+      state.selectedVideoPack = 'all';
+      state.selectedPersonPack = 'all';
+      persistSave();
+      updateAllUI();
+    }
+
+    // =========================================================================
+    // 8. 実績チェック
+    // =========================================================================
+    function checkAchievements() {
+      let newly = [];
+      const today = new Date().toLocaleDateString('ja-JP');
+      for (const a of ACHIEVEMENTS) {
+        if (state.save.achievements[a.id]) continue;
+        if (a.prog(state.save, state.videos, state.persons) >= a.max) {
+          state.save.achievements[a.id] = today;
+          state.save.points += a.reward;
+          newly.push(a);
+        }
+      }
+      if (newly.length) {
+        persistSave();
+        showToast(`🏆 実績解除「${newly[0].title}」 +${newly[0].reward}pt!`);
+      }
+    }
+
+    // =========================================================================
+    // 9. ガチャ抽選 & 開封演出
+    // =========================================================================
+    function getCurrentList() {
+      return state.mode === 'video' ? state.videos : state.persons;
+    }
+    function getCurrentOwnedMap() {
+      return state.mode === 'video' ? state.save.ownedVideos : state.save.ownedPersons;
+    }
+    function getCurrentPackDefs() {
+      return state.mode === 'video' ? VIDEO_PACKS : PERSON_PACKS;
+    }
+    function getSelectedPackId() {
+      return state.mode === 'video' ? state.selectedVideoPack : state.selectedPersonPack;
+    }
+    function getPool(packId = getSelectedPackId(), mode = state.mode) {
+      const list = mode === 'video' ? state.videos : state.persons;
+      if (packId === 'all') return list;
+      const filtered = list.filter(item => item.pack === packId);
+      return filtered.length ? filtered : list;
+    }
+
+    function drawOne(pool, ownedMap, opts = {}) {
+      if (opts.onlyNew) {
+        const unowned = pool.filter(x => !(ownedMap[x.id] > 0));
+        if (unowned.length) return unowned[Math.floor(Math.random() * unowned.length)];
+      }
+      const minIdx = opts.minRarity ? RARITY_ORDER.indexOf(opts.minRarity) : RARITY_ORDER.length - 1;
+      const grouped = {};
+      RARITY_ORDER.forEach(r => grouped[r] = []);
+      pool.forEach(x => grouped[x.rarity].push(x));
+
+      let active = RARITY_ORDER.filter((r, i) => i <= minIdx && grouped[r].length > 0);
+      if (!active.length) active = RARITY_ORDER.filter(r => grouped[r].length > 0);
+
+      const totalW = active.reduce((s, r) => s + RARITY_META[r].weight, 0);
+      let rnd = Math.random() * totalW;
+      let chosen = active[active.length - 1];
+      for (const r of active) {
+        rnd -= RARITY_META[r].weight;
+        if (rnd <= 0) { chosen = r; break; }
+      }
+      const arr = grouped[chosen];
+      return arr[Math.floor(Math.random() * arr.length)];
+    }
+
+    async function runGacha(count, opts = {}) {
+      const list = getCurrentList();
+      if (state.isAnimating || !list.length) return;
+      SFX.init();
+      state.isAnimating = true;
+
+      const mode = state.mode;
+      const pool = opts.useAll ? list : getPool();
+      const ownedMap = getCurrentOwnedMap();
+      const results = [];
+      let totalPts = 0;
+      let bestIdx = RARITY_ORDER.length - 1;
+
+      for (let i = 0; i < count; i++) {
+        const item = drawOne(pool, ownedMap, opts);
+        const prev = ownedMap[item.id] || 0;
+        const isNew = prev === 0;
+        ownedMap[item.id] = prev + 1;
+        state.save.totalPulls += 1;
+
+        const pt = isNew ? RARITY_META[item.rarity].ptNew : RARITY_META[item.rarity].ptDup;
+        totalPts += pt;
+        state.save.points += pt;
+
+        const rIdx = RARITY_ORDER.indexOf(item.rarity);
+        if (rIdx < bestIdx) bestIdx = rIdx;
+
+        results.push({ type: mode, item, isNew, pt });
+        state.save.history.unshift({
+          type: mode,
+          id: item.id,
+          title: mode === 'video' ? item.title : item.name,
+          rarity: item.rarity,
+          time: new Date().toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })
+        });
+      }
+      if (state.save.history.length > 100) state.save.history = state.save.history.slice(0, 100);
+
+      const bestRarity = RARITY_ORDER[bestIdx];
+      const triggerPromo = ['SSR', 'UR', 'LR'].includes(bestRarity) && Math.random() < 0.35;
+      if (triggerPromo) state.save.promoSeen = true;
+
+      checkAchievements();
+      persistSave();
+      updateAllUI();
+
+      await playGachaOverlay(results, totalPts, bestRarity, ANIM_MODES[state.animModeIdx].id, triggerPromo);
+      state.isAnimating = false;
+    }
+
+    async function playGachaOverlay(results, totalPts, bestRarity, animMode, triggerPromo) {
+      const overlay = document.getElementById('gacha-overlay');
+      const beam = document.getElementById('overlay-beam');
+      const flash = document.getElementById('overlay-flash');
+      const packStage = document.getElementById('overlay-pack-stage');
+      const singleStage = document.getElementById('overlay-single-stage');
+      const multiStage = document.getElementById('overlay-multi-stage');
+      const packBox = document.getElementById('overlay-pack-box');
+      const packTop = document.getElementById('overlay-pack-top');
+      const tearLine = document.getElementById('overlay-tear-line');
+      const promoBadge = document.getElementById('overlay-promo-badge');
+      const lightning = document.getElementById('promo-lightning');
+      const statusText = document.getElementById('overlay-status-text');
+
+      overlay.classList.remove('hidden');
+      overlay.classList.add('flex');
+      singleStage.classList.add('hidden');
+      multiStage.classList.add('hidden');
+      promoBadge.classList.add('hidden');
+      lightning.classList.add('hidden');
+      packBox.classList.remove('animate-shake-intense');
+      packTop.classList.remove('animate-pack-top-fly');
+      tearLine.classList.remove('animate-tear-line');
+      tearLine.style.width = '0%';
+      beam.style.opacity = '0';
+
+      if (animMode !== 'skip') {
+        const spd = animMode === 'short' ? 0.5 : 1;
+        packStage.classList.remove('hidden');
+        statusText.textContent = '開封中...';
+
+        const initR = triggerPromo ? (Math.random() < 0.5 ? 'R' : 'SR') : bestRarity;
+        beam.className = `pointer-events-none fixed top-1/2 left-1/2 w-[520px] h-[520px] rounded-full transition-opacity duration-500 blur-3xl animate-beam-spin ${RARITY_META[initR].beam}`;
+        beam.style.opacity = '0.45';
+
+        packBox.classList.add('animate-shake-intense');
+        await sleep(460 * spd);
+
+        SFX.playTear();
+        tearLine.classList.add('animate-tear-line');
+        await sleep(200 * spd);
+        packTop.classList.add('animate-pack-top-fly');
+        beam.style.opacity = '0.72';
+        await sleep(280 * spd);
+
+        if (triggerPromo) {
+          statusText.textContent = '……！？';
+          await sleep(380 * spd);
+          SFX.playThunder();
+          lightning.classList.remove('hidden');
+          lightning.classList.add('animate-lightning');
+          flash.style.opacity = '0.92';
+          await sleep(130);
+          flash.style.opacity = '0';
+
+          beam.className = `pointer-events-none fixed top-1/2 left-1/2 w-[560px] h-[560px] rounded-full transition-opacity duration-300 blur-3xl animate-beam-spin ${RARITY_META[bestRarity].beam}`;
+          beam.style.opacity = '0.88';
+          promoBadge.classList.remove('hidden');
+          promoBadge.classList.add('animate-promo-badge');
+          statusText.textContent = `${bestRarity} に昇格!!`;
+          await sleep(680 * spd);
+          lightning.classList.add('hidden');
+        } else {
+          flash.style.opacity = '0.6';
+          await sleep(120);
+          flash.style.opacity = '0';
+        }
+        packStage.classList.add('hidden');
+      } else {
+        packStage.classList.add('hidden');
+        beam.className = `pointer-events-none fixed top-1/2 left-1/2 w-[520px] h-[520px] rounded-full blur-3xl animate-beam-spin ${RARITY_META[bestRarity].beam}`;
+        beam.style.opacity = '0.45';
+      }
+
+      SFX.playReveal(bestRarity);
+
+      if (results.length === 1) {
+        const res = results[0];
+        document.getElementById('single-promo-tag').classList.toggle('hidden', !triggerPromo);
+        document.getElementById('single-card-slot').innerHTML = res.type === 'video'
+          ? renderSingleVideoCard(res.item, res.isNew)
+          : renderSinglePersonCard(res.item, res.isNew);
+        document.getElementById('single-pts-earned').textContent = `+${totalPts}pt 獲得`;
+        singleStage.classList.remove('hidden');
+        singleStage.classList.add('flex');
+      } else {
+        document.getElementById('multi-pts-earned').textContent = `合計 +${totalPts}pt 獲得`;
+        document.getElementById('multi-card-grid').innerHTML = results.map((res, idx) =>
+          res.type === 'video' ? renderGridVideoCard(res.item, res.isNew, idx) : renderGridPersonCard(res.item, res.isNew, idx)
+        ).join('');
+        multiStage.classList.remove('hidden');
+        multiStage.classList.add('flex');
+      }
+    }
+
+    function privacyBadgeHtml(privacy, small = false) {
+      const b = PRIVACY_BADGE[privacy];
+      if (!b) return '';
+      return `<span class="px-1.5 py-0.5 rounded ${small ? 'text-[8px]' : 'text-[10px]'} font-black shadow ${b.cls}">${b.label}</span>`;
+    }
+
+    function renderSingleVideoCard(v, isNew) {
+      const isHigh = ['SR', 'SSR', 'UR', 'LR'].includes(v.rarity);
+      const cnt = state.save.ownedVideos[v.id] || 1;
+      const tierDef = VIDEO_PACKS.find(p => p.id === v.pack) || VIDEO_PACKS[0];
+      const fb = makeThumbSvg(v.title, v.rarity, '#1e293b', '#475569');
+      return `
+        <div onclick="openDetail('video','${esc(v.id)}')" class="animate-card-flip cursor-pointer rounded-3xl p-[3.5px] rarity-${v.rarity} ${isHigh ? 'card-shine' : ''} shadow-2xl">
+          <div class="bg-white rounded-[20.5px] overflow-hidden">
+            <div class="relative aspect-video bg-zinc-900">
+              <img src="${esc(v.thumbnailUrl)}" alt="" class="w-full h-full object-cover" onerror="handleProtectedImgError(this,'${esc(v.thumbnailUrl)}','${fb}')" />
+              <div class="absolute top-2 left-2 flex flex-wrap items-center gap-1">
+                <span class="px-2 py-0.5 rounded-md text-xs font-black shadow ${RARITY_META[v.rarity].badge}">${v.rarity}</span>
+                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-black/60 text-white">${tierDef.name}</span>
+                ${privacyBadgeHtml(v.privacy)}
+              </div>
+              ${isNew ? '<span class="absolute top-2 right-2 px-2 py-0.5 rounded-md text-[10px] font-black bg-[#e11d48] text-white shadow">NEW!</span>' : `<span class="absolute top-2 right-2 px-2 py-0.5 rounded-md text-[10px] font-black bg-black/60 text-white">×${cnt}</span>`}
+              <span class="absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-black/80 text-white text-[10px] font-bold tabular-nums">${formatDuration(v.duration)}</span>
+            </div>
+            <div class="p-4 space-y-2.5">
+              <h3 class="text-sm font-black text-zinc-900 leading-snug line-clamp-2">${esc(v.title)}</h3>
+              <div class="flex items-center justify-between text-[11px]">
+                <span class="font-bold text-zinc-500 truncate pr-2">${esc(v.channelName)}</span>
+                <span class="font-black text-zinc-900 shrink-0 tabular-nums">${formatCompactViews(v.views)}</span>
+              </div>
+              <div class="flex items-center justify-between text-[10px] font-bold text-zinc-400 pt-1 border-t border-zinc-100">
+                <span>No.${String(v.no).padStart(3,'0')} / ${String(state.videos.length).padStart(3,'0')}</span>
+                <span class="text-[#e11d48]">タップで詳細・視聴 ›</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderSinglePersonCard(p, isNew) {
+      const isHigh = ['SR', 'SSR', 'UR', 'LR'].includes(p.rarity);
+      const cnt = state.save.ownedPersons[p.id] || 1;
+      const catDef = PERSON_PACKS.find(x => x.id === p.pack) || PERSON_PACKS[0];
+      const fb = makeAvatarSvg(p.name, '#3f3f46', '#18181b');
+      return `
+        <div onclick="openDetail('person','${esc(p.id)}')" class="animate-card-flip cursor-pointer rounded-3xl p-[3.5px] rarity-${p.rarity} ${isHigh ? 'card-shine' : ''} shadow-2xl">
+          <div class="bg-white rounded-[20.5px] overflow-hidden">
+            <div class="relative bg-gradient-to-br from-zinc-900 via-zinc-800 to-rose-950 p-5 text-center text-white">
+              <div class="flex items-center justify-between mb-3">
+                <span class="px-2 py-0.5 rounded-md text-xs font-black shadow ${RARITY_META[p.rarity].badge}">${p.rarity}</span>
+                ${isNew ? '<span class="px-2 py-0.5 rounded-md text-[10px] font-black bg-[#e11d48] text-white shadow">NEW!</span>' : `<span class="px-2 py-0.5 rounded-md text-[10px] font-black bg-white/15 text-white">×${cnt}</span>`}
+              </div>
+              <img src="${esc(p.avatarUrl)}" alt="" class="w-20 h-20 rounded-full object-cover mx-auto border-4 border-white/25 shadow-xl bg-zinc-700" onerror="this.src='${fb}'" />
+              <div class="mt-2.5 text-base font-black leading-tight">${esc(p.name)}</div>
+              <div class="text-[11px] text-zinc-300 font-medium">@${esc(p.handle)}・${catDef.name}</div>
+            </div>
+            <div class="p-4 space-y-2.5">
+              <div class="grid grid-cols-3 gap-1.5 text-center">
+                <div class="bg-zinc-50 rounded-xl p-2"><div class="text-[9px] text-zinc-400 font-bold">フォロワー</div><div class="text-xs font-black text-zinc-900">${formatCompactNum(p.followers)}</div></div>
+                <div class="bg-zinc-50 rounded-xl p-2"><div class="text-[9px] text-zinc-400 font-bold">総再生数</div><div class="text-xs font-black text-zinc-900">${formatCompactNum(p.totalViews)}</div></div>
+                <div class="bg-zinc-50 rounded-xl p-2"><div class="text-[9px] text-zinc-400 font-bold">動画数</div><div class="text-xs font-black text-zinc-900">${p.videoCount}</div></div>
+              </div>
+              <p class="text-[11px] text-zinc-500 line-clamp-2 leading-relaxed">${esc(p.description || 'PeerTubeチャンネル')}</p>
+              <div class="flex items-center justify-between text-[10px] font-bold text-zinc-400 pt-1 border-t border-zinc-100">
+                <span>No.${String(p.no).padStart(3,'0')} / ${String(state.persons.length).padStart(3,'0')}</span>
+                <span class="text-[#e11d48]">タップで詳細 ›</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderGridVideoCard(v, isNew, idx) {
+      const isHigh = ['SSR', 'UR', 'LR'].includes(v.rarity);
+      const fb = makeThumbSvg(v.title, v.rarity, '#1e293b', '#475569');
+      return `
+        <div onclick="openDetail('video','${esc(v.id)}')" style="animation-delay:${idx * 38}ms" class="animate-card-grid cursor-pointer rounded-2xl p-[2.5px] rarity-${v.rarity} ${isHigh ? 'card-shine' : ''} active:scale-95 transition-transform">
+          <div class="bg-white rounded-[13.5px] overflow-hidden h-full flex flex-col">
+            <div class="relative aspect-video bg-zinc-900">
+              <img src="${esc(v.thumbnailUrl)}" alt="" loading="lazy" class="w-full h-full object-cover" onerror="handleProtectedImgError(this,'${esc(v.thumbnailUrl)}','${fb}')" />
+              <div class="absolute top-1 left-1 flex items-center gap-1">
+                <span class="px-1.5 py-0.5 rounded text-[8px] font-black shadow ${RARITY_META[v.rarity].badge}">${v.rarity}</span>
+                ${privacyBadgeHtml(v.privacy, true)}
+              </div>
+              ${isNew ? '<span class="absolute top-1 right-1 px-1.5 py-0.5 rounded text-[8px] font-black bg-[#e11d48] text-white shadow">NEW</span>' : ''}
+              <span class="absolute bottom-1 right-1 px-1 py-0.5 rounded bg-black/75 text-white text-[8px] font-bold tabular-nums">${formatDuration(v.duration)}</span>
+            </div>
+            <div class="p-2 flex-1 flex flex-col justify-between">
+              <div class="text-[10px] font-black text-zinc-900 line-clamp-2 leading-tight">${esc(v.title)}</div>
+              <div class="mt-1 flex items-center justify-between text-[9px] font-bold text-zinc-400">
+                <span class="truncate pr-1">${esc(v.channelName)}</span>
+                <span class="shrink-0 text-zinc-700">${formatCompactViews(v.views)}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderGridPersonCard(p, isNew, idx) {
+      const isHigh = ['SSR', 'UR', 'LR'].includes(p.rarity);
+      const fb = makeAvatarSvg(p.name, '#3f3f46', '#18181b');
+      return `
+        <div onclick="openDetail('person','${esc(p.id)}')" style="animation-delay:${idx * 38}ms" class="animate-card-grid cursor-pointer rounded-2xl p-[2.5px] rarity-${p.rarity} ${isHigh ? 'card-shine' : ''} active:scale-95 transition-transform">
+          <div class="bg-white rounded-[13.5px] p-2.5 h-full flex flex-col items-center text-center relative">
+            <span class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded text-[8px] font-black shadow ${RARITY_META[p.rarity].badge}">${p.rarity}</span>
+            ${isNew ? '<span class="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded text-[8px] font-black bg-[#e11d48] text-white shadow">NEW</span>' : ''}
+            <img src="${esc(p.avatarUrl)}" alt="" loading="lazy" class="w-12 h-12 rounded-full object-cover mt-3 border-2 border-zinc-100 shadow-sm bg-zinc-200" onerror="this.src='${fb}'" />
+            <div class="mt-2 text-[11px] font-black text-zinc-900 line-clamp-1">${esc(p.name)}</div>
+            <div class="text-[9px] font-bold text-zinc-400 truncate w-full">@${esc(p.handle)}</div>
+            <div class="mt-1.5 text-[9px] font-extrabold text-zinc-600">フォロワー ${formatCompactNum(p.followers)}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 10. UI レンダリング
+    // =========================================================================
+    function updateAllUI() {
+      // Header
+      document.getElementById('header-instance-label').textContent = state.host === 'demo.peertube.local' ? 'デモ' : state.host;
+      document.getElementById('header-login-dot').classList.toggle('hidden', !state.authToken);
+      document.getElementById('login-badge-modal').classList.toggle('hidden', !state.authToken);
+      document.getElementById('btn-logout-auth').classList.toggle('hidden', !state.authToken);
+      document.getElementById('header-points').textContent = state.save.points.toLocaleString();
+
+      // Mode Switcher Active State
+      document.querySelectorAll('.mode-switch-btn').forEach(b => {
+        const active = b.dataset.mode === state.mode;
+        b.classList.toggle('bg-white', active);
+        b.classList.toggle('text-zinc-900', active);
+        b.classList.toggle('shadow-sm', active);
+        b.classList.toggle('font-black', active);
+        b.classList.toggle('text-zinc-500', !active);
+        b.classList.toggle('font-bold', !active);
+      });
+
+      // Lead Copy & Pack Visual
+      const isVideo = state.mode === 'video';
+      document.getElementById('gacha-lead-copy').innerHTML = isVideo
+        ? 'パックを開けると実在のPeerTube動画がカードで出てくる。<br class="sm:hidden" />再生数が多いほどレア。何回引いても無料。'
+        : 'パックを開けると実在のPeerTuber（チャンネル）がカードで出てくる。<br class="sm:hidden" />人気チャンネルほどレア。何回引いても無料。';
+
+      renderPackPills();
+
+      const packDefs = getCurrentPackDefs();
+      const selId = getSelectedPackId();
+      const pDef = packDefs.find(p => p.id === selId) || packDefs[0];
+      const pool = getPool(pDef.id);
+      const ownedMap = getCurrentOwnedMap();
+      const ownedCnt = pool.filter(x => (ownedMap[x.id] || 0) > 0).length;
+      const pct = pool.length ? Math.round((ownedCnt / pool.length) * 100) : 0;
+
+      document.getElementById('pack-body-visual').style.background = pDef.grad;
+      document.getElementById('pack-zigzag-top').setAttribute('fill', pDef.edge);
+      document.getElementById('pack-zigzag-bot').setAttribute('fill', pDef.edge);
+      document.getElementById('pack-mode-tag').textContent = isVideo ? 'VIDEO' : 'CREATOR';
+      document.getElementById('pack-vol-tag').textContent = pDef.vol;
+      document.getElementById('pack-title-main').textContent = `${pDef.name} PACK`;
+      document.getElementById('pack-range-pill').textContent = isVideo ? (state.tierRanges[pDef.id] || 'すべての再生数帯') : pDef.sub;
+      document.getElementById('pack-center-icon').innerHTML = isVideo
+        ? '<svg class="w-6 h-6 text-white" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>'
+        : '<svg class="w-6 h-6 text-white" fill="currentColor" viewBox="0 0 24 24"><path d="M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v2.4h19.2v-2.4c0-3.2-6.4-4.8-9.6-4.8z"/></svg>';
+
+      const unit = isVideo ? '本' : '人';
+      document.getElementById('pack-progress-text').textContent = `${pDef.name}パック ${ownedCnt} / ${pool.length}${unit}`;
+      document.getElementById('pack-progress-bar').style.width = `${pct}%`;
+
+      // 10-Pull Button
+      const btn10 = document.getElementById('btn-pull-10');
+      const btn10Label = document.getElementById('btn-pull-10-label');
+      const btn10Sub = document.getElementById('btn-pull-10-sub');
+      if (state.save.unlockedMulti) {
+        btn10.className = 'col-span-5 py-3.5 px-2.5 rounded-2xl bg-zinc-900 hover:bg-zinc-800 text-white font-black text-[14px] shadow-sm active:scale-[0.98] transition flex flex-col items-center justify-center leading-tight';
+        btn10Label.textContent = '10連引く';
+        btn10Sub.textContent = '無料';
+        btn10Sub.className = 'text-[10px] font-semibold text-zinc-300 mt-0.5';
+      } else {
+        btn10.className = 'col-span-5 py-3.5 px-2.5 rounded-2xl bg-zinc-200/90 hover:bg-zinc-200 text-zinc-700 font-extrabold text-[13px] border border-zinc-300/80 active:scale-[0.98] transition flex flex-col items-center justify-center leading-tight';
+        btn10Label.textContent = `🔒10連 ${MULTI_UNLOCK_COST}pt`;
+        btn10Sub.textContent = '解放でずっと無料';
+        btn10Sub.className = 'text-[9px] font-bold text-zinc-500 mt-0.5';
+      }
+
+      document.getElementById('showcase-count-badge').textContent = `${state.save.showcase.length}/9`;
+      document.getElementById('col-privacy-wrap').classList.toggle('hidden', !isVideo);
+
+      // Update Collection Pack Filter options
+      const pf = document.getElementById('col-pack-filter');
+      const curVal = state.colPack;
+      pf.innerHTML = `<option value="ALL">全パック</option>` + packDefs.filter(p => p.id !== 'all').map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+      pf.value = Array.from(pf.options).some(o => o.value === curVal) ? curVal : 'ALL';
+      state.colPack = pf.value;
+
+      renderCollection();
+      renderAchievements();
+    }
+
+    function renderPackPills() {
+      const isVideo = state.mode === 'video';
+      const defs = getCurrentPackDefs();
+      const unlockedList = isVideo ? state.save.unlockedVideoPacks : state.save.unlockedPersonPacks;
+      const selId = getSelectedPackId();
+      const ownedMap = getCurrentOwnedMap();
+      const unit = isVideo ? '本' : '人';
+
+      document.getElementById('pack-pills').innerHTML = defs.map(p => {
+        const isUnlocked = p.id === 'all' || unlockedList.includes(p.id);
+        const active = selId === p.id;
+        const pool = getPool(p.id);
+        const rem = pool.filter(x => !(ownedMap[x.id] > 0)).length;
+        const extra = (isVideo && p.id !== 'all') ? `・${state.tierRanges[p.id] || ''}` : '';
+
+        if (!isUnlocked) {
+          return `
+            <button onclick="promptUnlockPack('${p.id}')" class="shrink-0 px-3 py-1.5 rounded-xl bg-white border border-zinc-200/90 text-zinc-500 hover:bg-zinc-50 transition flex flex-col items-center justify-center min-w-[78px]">
+              <span class="text-[11px] font-extrabold leading-tight">${p.name}</span>
+              <span class="text-[9px] font-bold text-amber-600 mt-0.5">🔒${PACK_UNLOCK_COST}pt</span>
+            </button>
+          `;
+        }
+        return `
+          <button onclick="selectPack('${p.id}')" class="shrink-0 px-3 py-1.5 rounded-xl border transition flex flex-col items-center justify-center min-w-[82px] ${active ? 'bg-zinc-900 border-zinc-900 text-white shadow-sm' : 'bg-white border-zinc-200/90 text-zinc-700 hover:bg-zinc-50'}">
+            <span class="text-[11px] font-extrabold leading-tight">${p.name}</span>
+            <span class="text-[9px] font-bold mt-0.5 ${active ? 'text-zinc-300' : 'text-zinc-400'}">あと${rem}${unit}${extra}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function selectPack(id) {
+      if (state.mode === 'video') state.selectedVideoPack = id;
+      else state.selectedPersonPack = id;
+      updateAllUI();
+    }
+
+    function promptUnlockPack(id) {
+      const p = getCurrentPackDefs().find(x => x.id === id);
+      if (!p) return;
+      if (state.save.points < PACK_UNLOCK_COST) {
+        showToast(`ポイントが足りません（${PACK_UNLOCK_COST}pt必要）`);
+        return;
+      }
+      const sub = state.mode === 'video' ? `（${state.tierRanges[id] || ''}）` : `（${p.sub}）`;
+      openConfirm(`「${p.name}」パックを解放`, `${PACK_UNLOCK_COST}pt で「${p.name}パック${sub}」を永久解放しますか？解放後は何度でも無料で引けます。`, () => {
+        state.save.points -= PACK_UNLOCK_COST;
+        if (state.mode === 'video') {
+          state.save.unlockedVideoPacks.push(id);
+          state.selectedVideoPack = id;
+        } else {
+          state.save.unlockedPersonPacks.push(id);
+          state.selectedPersonPack = id;
+        }
+        checkAchievements();
+        persistSave();
+        updateAllUI();
+        showToast(`「${p.name}」パックを解放しました！`);
+      });
+    }
+
+    function renderCollection() {
+      const grid = document.getElementById('collection-grid');
+      const empty = document.getElementById('collection-empty');
+      const isVideo = state.mode === 'video';
+      const listRaw = getCurrentList();
+      const ownedMap = getCurrentOwnedMap();
+      const favMap = isVideo ? state.save.favVideos : state.save.favPersons;
+      const q = state.colSearch.trim().toLowerCase();
+
+      let list = listRaw.filter(item => {
+        const owned = (ownedMap[item.id] || 0) > 0;
+        if (state.colOwn === 'owned' && !owned) return false;
+        if (state.colFavOnly && !favMap[item.id]) return false;
+        if (state.colRarity !== 'ALL' && item.rarity !== state.colRarity) return false;
+        if (state.colPack !== 'ALL' && item.pack !== state.colPack) return false;
+        if (isVideo) {
+          if (state.colPrivacy === 'restricted' && !(item.privacy > 1)) return false;
+          if (state.colPrivacy === 'public' && item.privacy > 1) return false;
+          if (q && !item.title.toLowerCase().includes(q) && !item.channelName.toLowerCase().includes(q)) return false;
+        } else {
+          if (q && !item.name.toLowerCase().includes(q) && !item.handle.toLowerCase().includes(q)) return false;
+        }
+        return true;
+      });
+
+      list.sort((a, b) => {
+        if (state.colSort === 'count') return (ownedMap[b.id] || 0) - (ownedMap[a.id] || 0);
+        if (state.colSort === 'no') return a.no - b.no;
+        return isVideo ? ((b.views || 0) - (a.views || 0)) : ((b.score || 0) - (a.score || 0));
+      });
+
+      if (!list.length) {
+        grid.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+
+      grid.innerHTML = list.map(item => {
+        const cnt = ownedMap[item.id] || 0;
+        if (cnt === 0) {
+          return `
+            <div class="rounded-2xl bg-zinc-200/70 border border-zinc-200 p-3 flex flex-col items-center justify-center text-center min-h-[124px]">
+              <span class="px-1.5 py-0.5 rounded text-[9px] font-black bg-zinc-300 text-zinc-500 mb-1">${item.rarity}</span>
+              <div class="text-base font-black text-zinc-400">?</div>
+              <div class="text-[10px] font-bold text-zinc-400 mt-1">No.${String(item.no).padStart(3,'0')}</div>
+            </div>
+          `;
+        }
+        const isFav = !!favMap[item.id];
+        if (isVideo) {
+          const fb = makeThumbSvg(item.title, item.rarity, '#1e293b', '#475569');
+          return `
+            <div onclick="openDetail('video','${esc(item.id)}')" class="cursor-pointer rounded-2xl p-[2px] rarity-${item.rarity} active:scale-95 transition-transform">
+              <div class="bg-white rounded-[14px] overflow-hidden h-full flex flex-col">
+                <div class="relative aspect-video bg-zinc-900">
+                  <img src="${esc(item.thumbnailUrl)}" alt="" loading="lazy" class="w-full h-full object-cover" onerror="handleProtectedImgError(this,'${esc(item.thumbnailUrl)}','${fb}')" />
+                  <div class="absolute top-1 left-1 flex items-center gap-0.5">
+                    <span class="px-1.5 py-0.5 rounded text-[8px] font-black shadow ${RARITY_META[item.rarity].badge}">${item.rarity}</span>
+                    ${privacyBadgeHtml(item.privacy, true)}
+                  </div>
+                  <span class="absolute top-1 right-1 px-1.5 py-0.5 rounded bg-black/65 text-white text-[8px] font-bold">${isFav ? '<span class="text-rose-400">♥</span> ' : ''}×${cnt}</span>
+                  <span class="absolute bottom-1 right-1 px-1 py-0.5 rounded bg-black/75 text-white text-[8px] font-bold tabular-nums">${formatDuration(item.duration)}</span>
+                </div>
+                <div class="p-2 flex-1 flex flex-col justify-between">
+                  <div class="text-[10px] font-black text-zinc-900 line-clamp-2 leading-tight">${esc(item.title)}</div>
+                  <div class="mt-1 flex items-center justify-between text-[9px] font-bold text-zinc-400">
+                    <span class="truncate pr-1">${esc(item.channelName)}</span>
+                    <span class="shrink-0 text-zinc-700">${formatCompactViews(item.views)}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          `;
+        } else {
+          const fb = makeAvatarSvg(item.name, '#3f3f46', '#18181b');
+          return `
+            <div onclick="openDetail('person','${esc(item.id)}')" class="cursor-pointer rounded-2xl p-[2px] rarity-${item.rarity} active:scale-95 transition-transform">
+              <div class="bg-white rounded-[14px] p-2.5 h-full flex flex-col items-center text-center relative">
+                <span class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded text-[8px] font-black shadow ${RARITY_META[item.rarity].badge}">${item.rarity}</span>
+                <span class="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 text-[8px] font-bold">${isFav ? '<span class="text-[#e11d48]">♥</span> ' : ''}×${cnt}</span>
+                <img src="${esc(item.avatarUrl)}" alt="" loading="lazy" class="w-12 h-12 rounded-full object-cover mt-3 border-2 border-zinc-100 shadow-sm bg-zinc-200" onerror="this.src='${fb}'" />
+                <div class="mt-2 text-[11px] font-black text-zinc-900 line-clamp-1">${esc(item.name)}</div>
+                <div class="text-[9px] font-bold text-zinc-400 truncate w-full">@${esc(item.handle)}</div>
+                <div class="mt-1 text-[9px] font-extrabold text-zinc-600">フォロワー ${formatCompactNum(item.followers)}</div>
+              </div>
+            </div>
+          `;
+        }
+      }).join('');
+    }
+
+    function renderAchievements() {
+      const list = document.getElementById('achievements-list');
+      let doneCnt = 0;
+      list.innerHTML = ACHIEVEMENTS.map(a => {
+        const unlockedDate = state.save.achievements[a.id];
+        if (unlockedDate) doneCnt++;
+        const cur = Math.min(a.max, a.prog(state.save, state.videos, state.persons));
+        const pct = Math.round((cur / a.max) * 100);
+        return `
+          <div class="bg-white rounded-2xl p-3.5 border ${unlockedDate ? 'border-rose-200 bg-rose-50/30' : 'border-zinc-200/80'} shadow-2xs space-y-2">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="text-xs font-black ${unlockedDate ? 'text-rose-950' : 'text-zinc-800'}">${a.title}</div>
+                <div class="text-[11px] text-zinc-500">${a.desc}</div>
+              </div>
+              <span class="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${unlockedDate ? 'bg-[#e11d48] text-white' : 'bg-amber-50 text-amber-700 border border-amber-200'}">
+                ${unlockedDate ? `済 (${unlockedDate})` : `+${a.reward}pt`}
+              </span>
+            </div>
+            <div class="w-full h-1.5 bg-zinc-100 rounded-full overflow-hidden">
+              <div class="h-full ${unlockedDate ? 'bg-[#e11d48]' : 'bg-zinc-400'} rounded-full transition-all" style="width:${pct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+      document.getElementById('ach-summary-count').textContent = `${doneCnt} / ${ACHIEVEMENTS.length}`;
+    }
+
+    // =========================================================================
+    // 11. モーダル制御
+    // =========================================================================
+    function openModal(id) {
+      const el = document.getElementById(id);
+      el.classList.remove('hidden');
+      el.classList.add('flex');
+    }
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      el.classList.add('hidden');
+      el.classList.remove('flex');
+    }
+
+    function openDetail(type, id) {
+      const isVideo = type === 'video';
+      const list = isVideo ? state.videos : state.persons;
+      const ownedMap = isVideo ? state.save.ownedVideos : state.save.ownedPersons;
+      const item = list.find(x => x.id === id);
+      if (!item || !(ownedMap[id] > 0)) return;
+
+      state.detailItem = { type, id };
+      document.getElementById('detail-frame').className = `w-full max-w-[360px] rounded-3xl p-[3px] shadow-2xl animate-card-flip rarity-${item.rarity}`;
+      document.getElementById('detail-video-header').classList.toggle('hidden', !isVideo);
+      document.getElementById('detail-person-header').classList.toggle('hidden', isVideo);
+      document.getElementById('detail-person-stats').classList.toggle('hidden', isVideo);
+
+      if (isVideo) {
+        const tierDef = VIDEO_PACKS.find(p => p.id === item.pack) || VIDEO_PACKS[0];
+        const thumbEl = document.getElementById('detail-thumb');
+        const fb = makeThumbSvg(item.title, item.rarity, '#1e293b', '#475569');
+        thumbEl.dataset.triedAuth = '';
+        thumbEl.src = item.thumbnailUrl;
+        thumbEl.onerror = () => handleProtectedImgError(thumbEl, item.thumbnailUrl, fb);
+
+        document.getElementById('detail-v-rarity').className = `px-2 py-0.5 rounded-md text-[10px] font-black shadow ${RARITY_META[item.rarity].badge}`;
+        document.getElementById('detail-v-rarity').textContent = item.rarity;
+        document.getElementById('detail-v-tier').textContent = tierDef.name;
+
+        const pBadge = PRIVACY_BADGE[item.privacy];
+        const pEl = document.getElementById('detail-v-privacy');
+        if (pBadge) {
+          pEl.textContent = pBadge.label;
+          pEl.className = `px-2 py-0.5 rounded-md text-[10px] font-black shadow ${pBadge.cls}`;
+        } else {
+          pEl.className = 'hidden';
+        }
+
+        document.getElementById('detail-duration').textContent = formatDuration(item.duration);
+        document.getElementById('detail-title').textContent = item.title;
+        document.getElementById('detail-sub-left').textContent = `${item.channelName} (@${item.channelHandle})`;
+        document.getElementById('detail-sub-right').textContent = `${(item.views || 0).toLocaleString()} 回再生`;
+        document.getElementById('detail-link-label').textContent = '▶ PeerTubeで動画を見る ↗';
+      } else {
+        const catDef = PERSON_PACKS.find(p => p.id === item.pack) || PERSON_PACKS[0];
+        const avEl = document.getElementById('detail-avatar');
+        const fb = makeAvatarSvg(item.name, '#3f3f46', '#18181b');
+        avEl.src = item.avatarUrl;
+        avEl.onerror = () => { avEl.src = fb; };
+
+        document.getElementById('detail-p-rarity').className = `px-2 py-0.5 rounded-md text-[10px] font-black shadow ${RARITY_META[item.rarity].badge}`;
+        document.getElementById('detail-p-rarity').textContent = item.rarity;
+        document.getElementById('detail-p-cat').textContent = catDef.name;
+        document.getElementById('detail-title').textContent = item.name;
+        document.getElementById('detail-sub-left').textContent = `@${item.handle}@${item.host}`;
+        document.getElementById('detail-sub-right').textContent = '';
+        document.getElementById('detail-p-followers').textContent = formatCompactNum(item.followers);
+        document.getElementById('detail-p-views').textContent = formatCompactNum(item.totalViews);
+        document.getElementById('detail-p-videos').textContent = `${item.videoCount}本`;
+        document.getElementById('detail-link-label').textContent = '👤 PeerTubeチャンネルを開く ↗';
+      }
+
+      document.getElementById('detail-desc').textContent = item.description || '説明はありません。';
+      document.getElementById('detail-no').textContent = `No.${String(item.no).padStart(3,'0')} / ${String(list.length).padStart(3,'0')}`;
+      document.getElementById('detail-owned').textContent = `所持数: ${ownedMap[id]}`;
+      document.getElementById('btn-detail-link').href = item.url;
+
+      updateDetailButtons();
+      openModal('detail-modal');
+    }
+
+    function updateDetailButtons() {
+      const { type, id } = state.detailItem;
+      const favMap = type === 'video' ? state.save.favVideos : state.save.favPersons;
+      const inShowcase = state.save.showcase.some(s => s.type === type && s.id === id);
+      document.getElementById('detail-fav-label').textContent = favMap[id] ? '♥ お気に入り済' : '♡ お気に入り';
+      document.getElementById('detail-showcase-label').textContent = inShowcase ? '🏆 飾り棚から外す' : '🏆 飾り棚に飾る';
+    }
+
+    function openPointModal() {
+      const modeLabel = state.mode === 'video' ? '動画' : '人物';
+      document.getElementById('point-modal-title').textContent = `ポイントで引く・指名交換（${modeLabel}）`;
+      document.getElementById('point-modal-balance').textContent = state.save.points.toLocaleString();
+      document.getElementById('nomination-search').value = '';
+      renderNominationList('');
+      openModal('point-modal');
+    }
+
+    function renderNominationList(q) {
+      const s = q.trim().toLowerCase();
+      const isVideo = state.mode === 'video';
+      const list = getCurrentList().filter(item => {
+        if (!s) return true;
+        return isVideo
+          ? (item.title.toLowerCase().includes(s) || item.channelName.toLowerCase().includes(s))
+          : (item.name.toLowerCase().includes(s) || item.handle.toLowerCase().includes(s));
+      });
+      const ownedMap = getCurrentOwnedMap();
+
+      document.getElementById('nomination-list').innerHTML = list.map(item => {
+        const cost = RARITY_META[item.rarity].nomCost;
+        const owned = (ownedMap[item.id] || 0) > 0;
+        const title = isVideo ? item.title : item.name;
+        const sub = isVideo ? `${item.channelName}・${formatCompactViews(item.views)}` : `@${item.handle}・フォロワー${formatCompactNum(item.followers)}`;
+        return `
+          <div class="flex items-center justify-between gap-2 p-2 rounded-xl bg-zinc-50 border border-zinc-200/60">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="px-1.5 py-0.5 rounded text-[9px] font-black shrink-0 ${RARITY_META[item.rarity].badge}">${item.rarity}</span>
+              <div class="min-w-0">
+                <div class="text-xs font-bold text-zinc-900 truncate">${esc(title)}</div>
+                <div class="text-[10px] text-zinc-400 truncate">${esc(sub)} (${owned ? '所持済' : '未所持'})</div>
+              </div>
+            </div>
+            <button onclick="nominateItem('${esc(item.id)}')" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-zinc-900 text-white text-[10px] font-extrabold hover:bg-zinc-800 transition">
+              ${cost}pt
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function nominateItem(id) {
+      const isVideo = state.mode === 'video';
+      const item = getCurrentList().find(x => x.id === id);
+      if (!item) return;
+      const cost = RARITY_META[item.rarity].nomCost;
+      if (state.save.points < cost) {
+        showToast(`ポイントが足りません（${cost}pt必要）`);
+        return;
+      }
+      const title = isVideo ? item.title : item.name;
+      openConfirm('指名交換の確認', `${cost}pt を使って「${title} (${item.rarity})」を直接獲得しますか？`, () => {
+        state.save.points -= cost;
+        const ownedMap = getCurrentOwnedMap();
+        ownedMap[item.id] = (ownedMap[item.id] || 0) + 1;
+        state.save.nominationUsed = true;
+        checkAchievements();
+        persistSave();
+        updateAllUI();
+        closeModal('point-modal');
+        showToast('指名交換で獲得しました！');
+      });
+    }
+
+    function openShowcaseModal() {
+      const grid = document.getElementById('showcase-grid');
+      let html = '';
+      for (let i = 0; i < 9; i++) {
+        const entry = state.save.showcase[i];
+        let item = null;
+        if (entry) {
+          item = (entry.type === 'video' ? state.videos : state.persons).find(x => x.id === entry.id);
+        }
+        if (item && entry.type === 'video') {
+          html += `
+            <div onclick="openDetail('video','${esc(item.id)}')" class="cursor-pointer rounded-xl p-[2px] rarity-${item.rarity} aspect-[4/3] flex">
+              <div class="bg-zinc-950 rounded-[10px] overflow-hidden w-full flex flex-col">
+                <div class="relative flex-1 bg-zinc-800">
+                  <img src="${esc(item.thumbnailUrl)}" alt="" class="w-full h-full object-cover" />
+                  <span class="absolute top-1 left-1 px-1 py-0.5 rounded text-[7px] font-black ${RARITY_META[item.rarity].badge}">${item.rarity}</span>
+                </div>
+                <div class="px-1.5 py-1 text-[8px] font-bold text-white truncate">${esc(item.title)}</div>
+              </div>
+            </div>
+          `;
+        } else if (item && entry.type === 'person') {
+          html += `
+            <div onclick="openDetail('person','${esc(item.id)}')" class="cursor-pointer rounded-xl p-[2px] rarity-${item.rarity} aspect-[4/3] flex">
+              <div class="bg-zinc-900 rounded-[10px] overflow-hidden w-full flex flex-col items-center justify-center p-1.5 relative">
+                <span class="absolute top-1 left-1 px-1 py-0.5 rounded text-[7px] font-black ${RARITY_META[item.rarity].badge}">${item.rarity}</span>
+                <img src="${esc(item.avatarUrl)}" alt="" class="w-9 h-9 rounded-full object-cover border border-white/25" />
+                <div class="mt-1 text-[8px] font-bold text-white truncate w-full text-center">${esc(item.name)}</div>
+              </div>
+            </div>
+          `;
+        } else {
+          html += `<div class="rounded-xl border border-dashed border-white/15 bg-white/5 aspect-[4/3] flex items-center justify-center text-zinc-600 text-[10px] font-bold">空き枠</div>`;
+        }
+      }
+      grid.innerHTML = html;
+      openModal('showcase-modal');
+    }
+
+    function openHistoryModal() {
+      document.getElementById('history-total-label').textContent = `累計 ${state.save.totalPulls} 回`;
+      const list = document.getElementById('history-list');
+      if (!state.save.history.length) {
+        list.innerHTML = '<div class="py-10 text-center text-xs text-zinc-400">まだ履歴がありません</div>';
+      } else {
+        list.innerHTML = state.save.history.map(h => `
+          <div onclick="openDetail('${h.type}','${esc(h.id)}')" class="py-2.5 flex items-center justify-between gap-2 cursor-pointer hover:bg-zinc-50 px-1 rounded-lg">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="px-1.5 py-0.5 rounded text-[9px] font-black shrink-0 ${RARITY_META[h.rarity].badge}">${h.rarity}</span>
+              <span class="text-[10px] shrink-0">${h.type === 'video' ? '🎬' : '👤'}</span>
+              <span class="text-xs font-bold text-zinc-800 truncate">${esc(h.title)}</span>
+            </div>
+            <span class="text-[10px] text-zinc-400 tabular-nums shrink-0">${h.time}</span>
+          </div>
+        `).join('');
+      }
+      openModal('history-modal');
+    }
+
+    function renderWhoSearch(q) {
+      const box = document.getElementById('who-search-results');
+      const s = q.trim().toLowerCase();
+      if (!s) {
+        box.innerHTML = '<div class="py-6 text-center text-xs text-zinc-400">動画タイトルやチャンネル名で収録を検索できます</div>';
+        return;
+      }
+      const vHits = state.videos.filter(v => v.title.toLowerCase().includes(s) || v.channelName.toLowerCase().includes(s)).slice(0, 15);
+      const pHits = state.persons.filter(p => p.name.toLowerCase().includes(s) || p.handle.toLowerCase().includes(s)).slice(0, 15);
+      if (!vHits.length && !pHits.length) {
+        box.innerHTML = '<div class="py-6 text-center text-xs text-zinc-400">このインスタンスには収録されていません</div>';
+        return;
+      }
+      const rows = [
+        ...vHits.map(v => ({
+          icon: '🎬', title: v.title, sub: `${v.channelName} ／ ${v.rarity} ／ ${formatCompactViews(v.views)}`,
+          owned: (state.save.ownedVideos[v.id] || 0) > 0
+        })),
+        ...pHits.map(p => ({
+          icon: '👤', title: p.name, sub: `@${p.handle} ／ ${p.rarity} ／ フォロワー${formatCompactNum(p.followers)}`,
+          owned: (state.save.ownedPersons[p.id] || 0) > 0
+        }))
+      ];
+      box.innerHTML = rows.map(r => `
+        <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-zinc-50 border border-zinc-200/60">
+          <div class="min-w-0">
+            <div class="text-xs font-black text-zinc-900 truncate">${r.icon} ${esc(r.title)}</div>
+            <div class="text-[10px] text-zinc-400 truncate">${esc(r.sub)}</div>
+          </div>
+          <span class="shrink-0 px-2 py-1 rounded-full text-[10px] font-extrabold ${r.owned ? 'bg-emerald-100 text-emerald-700' : 'bg-zinc-200 text-zinc-500'}">
+            ${r.owned ? '所持済み' : '未所持'}
+          </span>
+        </div>
+      `).join('');
+    }
+
+    function openConfirm(title, msg, onOk) {
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-msg').textContent = msg;
+      state.confirmCb = onOk;
+      openModal('confirm-modal');
+    }
+
+    function encodeTransferCode(obj) {
+      const bytes = new TextEncoder().encode(JSON.stringify(obj));
+      let bin = '';
+      bytes.forEach(b => bin += String.fromCharCode(b));
+      return 'PTG3-' + btoa(bin);
+    }
+    function decodeTransferCode(code) {
+      if (!code.startsWith('PTG3-')) throw new Error('Invalid prefix');
+      const bin = atob(code.slice(5).trim());
+      const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+      return JSON.parse(new TextDecoder().decode(bytes));
+    }
+
+    // =========================================================================
+    // 12. イベントリスナー初期化
+    // =========================================================================
+    function initEvents() {
+      // Top Nav Tabs
+      document.querySelectorAll('.top-nav-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const target = btn.dataset.tab;
+          ['gacha', 'collection', 'achievements'].forEach(t => {
+            document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== target);
+          });
+          document.querySelectorAll('.top-nav-btn').forEach(b => {
+            const active = b === btn;
+            b.classList.toggle('bg-white', active);
+            b.classList.toggle('text-[#e11d48]', active);
+            b.classList.toggle('shadow-sm', active);
+            b.classList.toggle('text-zinc-500', !active);
+          });
+        });
+      });
+
+      // Mode Switcher (Video / Person)
+      document.querySelectorAll('.mode-switch-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.mode = btn.dataset.mode;
+          state.colPack = 'ALL';
+          updateAllUI();
+        });
+      });
+
+      // 3D Pack Tilt
+      const packBtn = document.getElementById('main-pack-btn');
+      packBtn.addEventListener('mousemove', (e) => {
+        const rect = packBtn.getBoundingClientRect();
+        const x = (e.clientX - rect.left) / rect.width - 0.5;
+        const y = (e.clientY - rect.top) / rect.height - 0.5;
+        packBtn.classList.remove('animate-pack-idle');
+        packBtn.style.transform = `rotateY(${x * 20}deg) rotateX(${-y * 20}deg) scale(1.03)`;
+      });
+      packBtn.addEventListener('mouseleave', () => {
+        packBtn.style.transform = '';
+        packBtn.classList.add('animate-pack-idle');
+      });
+
+      // Pull Actions
+      packBtn.addEventListener('click', () => runGacha(1));
+      document.getElementById('btn-pull-1').addEventListener('click', () => runGacha(1));
+      document.getElementById('btn-pull-10').addEventListener('click', () => {
+        if (state.save.unlockedMulti) {
+          runGacha(10);
+        } else {
+          if (state.save.points < MULTI_UNLOCK_COST) {
+            showToast(`ポイントが足りません（${MULTI_UNLOCK_COST}pt必要）`);
+            return;
+          }
+          openConfirm('10連ガチャを解放', `${MULTI_UNLOCK_COST}pt で10連ガチャを永久解放しますか？一度解放すれば動画・人物どちらもずっと無料で引けます！`, () => {
+            state.save.points -= MULTI_UNLOCK_COST;
+            state.save.unlockedMulti = true;
+            checkAchievements();
+            persistSave();
+            updateAllUI();
+            showToast('🎉 10連ガチャを解放しました！');
+          });
+        }
+      });
+
+      // Overlay Controls
+      document.getElementById('btn-overlay-again-1').addEventListener('click', () => runGacha(1));
+      document.getElementById('btn-overlay-again-10').addEventListener('click', () => runGacha(10));
+      document.getElementById('btn-overlay-close-1').addEventListener('click', () => closeModal('gacha-overlay'));
+      document.getElementById('btn-overlay-close-10').addEventListener('click', () => closeModal('gacha-overlay'));
+
+      // Anim & Sound
+      document.getElementById('btn-anim-mode').addEventListener('click', () => {
+        state.animModeIdx = (state.animModeIdx + 1) % ANIM_MODES.length;
+        document.getElementById('anim-mode-text').textContent = ANIM_MODES[state.animModeIdx].label;
+      });
+      document.getElementById('btn-sound-toggle').addEventListener('click', () => {
+        SFX.enabled = !SFX.enabled;
+        document.getElementById('sound-icon').textContent = SFX.enabled ? '🔊' : '🔇';
+      });
+
+      // Point Modal
+      document.getElementById('btn-open-point-gacha').addEventListener('click', openPointModal);
+      document.getElementById('btn-header-pt').addEventListener('click', openPointModal);
+      document.getElementById('btn-close-point').addEventListener('click', () => closeModal('point-modal'));
+      document.getElementById('nomination-search').addEventListener('input', (e) => renderNominationList(e.target.value));
+      document.querySelectorAll('.pt-pull-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const type = btn.dataset.ptPull;
+          const costs = { new: 40, SR: 80, SSR: 200, UR: 500 };
+          const cost = costs[type];
+          if (state.save.points < cost) {
+            showToast(`ポイントが足りません（${cost}pt必要）`);
+            return;
+          }
+          const ownedMap = getCurrentOwnedMap();
+          if (type === 'new' && getCurrentList().every(x => (ownedMap[x.id] || 0) > 0)) {
+            showToast('すでにコンプリート済みです！');
+            return;
+          }
+          state.save.points -= cost;
+          persistSave();
+          closeModal('point-modal');
+          runGacha(1, { useAll: true, onlyNew: type === 'new', minRarity: type === 'new' ? null : type });
+        });
+      });
+
+      // Detail Modal
+      document.querySelectorAll('.btn-close-detail').forEach(b => b.addEventListener('click', () => closeModal('detail-modal')));
+      document.getElementById('detail-modal').addEventListener('click', (e) => { if (e.target.id === 'detail-modal') closeModal('detail-modal'); });
+      document.getElementById('btn-detail-fav').addEventListener('click', () => {
+        const { type, id } = state.detailItem;
+        const favMap = type === 'video' ? state.save.favVideos : state.save.favPersons;
+        if (favMap[id]) delete favMap[id];
+        else favMap[id] = true;
+        persistSave();
+        updateDetailButtons();
+        renderCollection();
+      });
+      document.getElementById('btn-detail-showcase').addEventListener('click', () => {
+        const { type, id } = state.detailItem;
+        const idx = state.save.showcase.findIndex(s => s.type === type && s.id === id);
+        if (idx >= 0) {
+          state.save.showcase.splice(idx, 1);
+          showToast('飾り棚から外しました');
+        } else {
+          if (state.save.showcase.length >= 9) {
+            showToast('飾り棚はいっぱいです（最大9枚）');
+            return;
+          }
+          state.save.showcase.push({ type, id });
+          checkAchievements();
+          showToast('飾り棚に飾りました！');
+        }
+        persistSave();
+        updateDetailButtons();
+        updateAllUI();
+      });
+      document.getElementById('btn-detail-share').addEventListener('click', () => {
+        const { type, id } = state.detailItem;
+        const item = (type === 'video' ? state.videos : state.persons).find(x => x.id === id);
+        if (!item) return;
+        const text = type === 'video'
+          ? `【${item.rarity}】「${item.title}」(${formatCompactViews(item.views)}) を引き当てた！\n投稿: ${item.channelName}\n#PeerTuberガチャ`
+          : `【${item.rarity}】「${item.name}」(@${item.handle}) を引き当てた！\nフォロワー: ${formatCompactNum(item.followers)}\n#PeerTuberガチャ`;
+        copyText(text);
+        showToast('シェア用テキストをコピーしました！');
+      });
+
+      // Collection Filters
+      document.querySelectorAll('.col-own-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.colOwn = btn.dataset.own;
+          document.querySelectorAll('.col-own-btn').forEach(b => {
+            const a = b === btn;
+            b.classList.toggle('bg-white', a);
+            b.classList.toggle('text-zinc-900', a);
+            b.classList.toggle('shadow-sm', a);
+            b.classList.toggle('text-zinc-500', !a);
+          });
+          renderCollection();
+        });
+      });
+      document.getElementById('btn-col-fav-only').addEventListener('click', (e) => {
+        state.colFavOnly = !state.colFavOnly;
+        e.target.classList.toggle('bg-rose-50', state.colFavOnly);
+        e.target.classList.toggle('border-rose-300', state.colFavOnly);
+        e.target.classList.toggle('text-[#e11d48]', state.colFavOnly);
+        renderCollection();
+      });
+      document.getElementById('col-rarity-filter').addEventListener('change', (e) => { state.colRarity = e.target.value; renderCollection(); });
+      document.getElementById('col-pack-filter').addEventListener('change', (e) => { state.colPack = e.target.value; renderCollection(); });
+      document.getElementById('col-privacy-filter').addEventListener('change', (e) => { state.colPrivacy = e.target.value; renderCollection(); });
+      document.getElementById('col-sort').addEventListener('change', (e) => { state.colSort = e.target.value; renderCollection(); });
+      document.getElementById('col-search-input').addEventListener('input', (e) => { state.colSearch = e.target.value; renderCollection(); });
+
+      // Showcase, History, Search, Transfer, Reset
+      document.getElementById('btn-open-showcase').addEventListener('click', openShowcaseModal);
+      document.getElementById('footer-btn-showcase').addEventListener('click', openShowcaseModal);
+      document.getElementById('btn-close-showcase').addEventListener('click', () => closeModal('showcase-modal'));
+      document.getElementById('btn-open-history').addEventListener('click', openHistoryModal);
+      document.getElementById('btn-close-history').addEventListener('click', () => closeModal('history-modal'));
+
+      document.getElementById('footer-btn-search').addEventListener('click', () => {
+        document.getElementById('who-search-input').value = '';
+        renderWhoSearch('');
+        openModal('search-modal');
+      });
+      document.getElementById('btn-close-search').addEventListener('click', () => closeModal('search-modal'));
+      document.getElementById('who-search-input').addEventListener('input', (e) => renderWhoSearch(e.target.value));
+
+      document.getElementById('footer-btn-transfer').addEventListener('click', () => openModal('transfer-modal'));
+      document.getElementById('btn-close-transfer').addEventListener('click', () => closeModal('transfer-modal'));
+      document.getElementById('btn-copy-transfer').addEventListener('click', () => {
+        copyText(encodeTransferCode(state.save));
+        showToast('引き継ぎコードをコピーしました');
+      });
+      document.getElementById('btn-import-transfer').addEventListener('click', () => {
+        try {
+          const decoded = decodeTransferCode(document.getElementById('transfer-input').value.trim());
+          state.save = Object.assign(createEmptySave(), decoded);
+          persistSave();
+          updateAllUI();
+          closeModal('transfer-modal');
+          showToast('記録を復元しました！');
+        } catch (e) {
+          showToast('コードの形式が正しくありません');
+        }
+      });
+
+      document.getElementById('footer-btn-reset').addEventListener('click', () => {
+        openConfirm('記録をリセット', `「${state.host === 'demo.peertube.local' ? 'デモ' : state.host}」の記録をすべて初期化しますか？`, () => {
+          state.save = createEmptySave();
+          persistSave();
+          updateAllUI();
+          showToast('記録をリセットしました');
+        });
+      });
+
+      // Instance & Auth Modal
+      document.getElementById('btn-open-instance').addEventListener('click', () => openModal('instance-modal'));
+      document.getElementById('btn-close-instance').addEventListener('click', () => closeModal('instance-modal'));
+      document.querySelectorAll('.auth-tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.authTab = btn.dataset.authTab;
+          document.querySelectorAll('.auth-tab-btn').forEach(b => {
+            const a = b === btn;
+            b.classList.toggle('bg-white', a);
+            b.classList.toggle('text-zinc-900', a);
+            b.classList.toggle('shadow-2xs', a);
+            b.classList.toggle('text-zinc-500', !a);
+          });
+          document.getElementById('auth-panel-password').classList.toggle('hidden', state.authTab !== 'password');
+          document.getElementById('auth-panel-token').classList.toggle('hidden', state.authTab !== 'token');
+        });
+      });
+      document.getElementById('btn-logout-auth').addEventListener('click', () => {
+        state.authToken = null;
+        state.authUser = null;
+        document.getElementById('input-auth-user').value = '';
+        document.getElementById('input-auth-pass').value = '';
+        document.getElementById('input-auth-token').value = '';
+        updateAllUI();
+        showToast('ログアウトしました');
+      });
+      document.getElementById('btn-fetch-instance').addEventListener('click', () => {
+        connectPeerTube(document.getElementById('input-instance-host').value);
+      });
+      document.querySelectorAll('.preset-host-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.getElementById('input-instance-host').value = btn.dataset.preset;
+          connectPeerTube(btn.dataset.preset);
+        });
+      });
+      document.getElementById('btn-use-demo').addEventListener('click', () => {
+        state.authToken = null;
+        state.authUser = null;
+        const demo = createDemoData();
+        switchInstance('demo.peertube.local', demo.videos, demo.persons);
+        closeModal('instance-modal');
+        showToast('デモモードに切り替えました');
+      });
+
+      // Confirm Modal
+      document.getElementById('btn-confirm-cancel').addEventListener('click', () => closeModal('confirm-modal'));
+      document.getElementById('btn-confirm-ok').addEventListener('click', () => {
+        if (state.confirmCb) state.confirmCb();
+        closeModal('confirm-modal');
+      });
+    }
+
+    // 起動
+    window.addEventListener('DOMContentLoaded', () => {
+      initEvents();
+      const demo = createDemoData();
+      switchInstance('demo.peertube.local', demo.videos, demo.persons);
+    });
+  </script>
+</body>
+</html>
