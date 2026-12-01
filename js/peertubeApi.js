@@ -30,6 +30,65 @@ export function resolveMediaUrl(path, host) {
   return `${buildOrigin(host)}${path.startsWith('/') ? '' : '/'}${path}`;
 }
 
+/**
+ * 動画サムネイル候補を PeerTube v3〜v9 全仕様（thumbnails[] / thumbnailPath / previewPath / 連合元host）から抽出
+ */
+export function extractVideoThumbCandidates(v, host, vHost = host) {
+  const candidates = [];
+  const pushUrl = (rawPath, targetHost = host) => {
+    const resolved = resolveMediaUrl(rawPath, targetHost);
+    if (resolved && !candidates.includes(resolved)) candidates.push(resolved);
+  };
+
+  // 1. PeerTube v7/v8/v9 thumbnails 配列（カード表示に最適な幅 ~560px 付近を優先）
+  if (Array.isArray(v?.thumbnails) && v.thumbnails.length) {
+    const sorted = [...v.thumbnails]
+      .filter((t) => t && (t.url || t.path))
+      .sort((a, b) => Math.abs((a.width || 560) - 560) - Math.abs((b.width || 560) - 560));
+    sorted.forEach((t) => pushUrl(t.url || t.path, host));
+  }
+
+  // 2. 標準 thumbnailPath / previewPath / 絶対URLフィールド
+  if (v?.thumbnailPath) pushUrl(v.thumbnailPath, host);
+  if (v?.previewPath) pushUrl(v.previewPath, host);
+  if (v?.thumbnailUrl) pushUrl(v.thumbnailUrl, host);
+  if (v?.previewUrl) pushUrl(v.previewUrl, host);
+
+  // 3. 連合動画の場合、元インスタンス側のパスもフォールバック候補に追加
+  if (vHost && vHost !== host) {
+    if (v?.thumbnailPath) pushUrl(v.thumbnailPath, vHost);
+    if (v?.previewPath) pushUrl(v.previewPath, vHost);
+  }
+
+  return candidates;
+}
+
+/**
+ * チャンネル／アカウントアバター候補を抽出
+ */
+export function extractChannelAvatarCandidates(ch, host, chHost = host) {
+  const candidates = [];
+  const pushUrl = (rawPath, targetHost = host) => {
+    const resolved = resolveMediaUrl(rawPath, targetHost);
+    if (resolved && !candidates.includes(resolved)) candidates.push(resolved);
+  };
+
+  if (Array.isArray(ch?.avatars) && ch.avatars.length) {
+    const sorted = [...ch.avatars]
+      .filter((a) => a && (a.url || a.path))
+      .sort((a, b) => Math.abs((a.width || 120) - 120) - Math.abs((b.width || 120) - 120));
+    sorted.forEach((a) => pushUrl(a.url || a.path, host));
+  }
+  if (ch?.avatar?.url || ch?.avatar?.path) {
+    pushUrl(ch.avatar.url || ch.avatar.path, host);
+  }
+  if (chHost && chHost !== host && ch?.avatar?.path) {
+    pushUrl(ch.avatar.path, chHost);
+  }
+
+  return candidates;
+}
+
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -45,7 +104,7 @@ export async function fetchInstanceConfig(host, token = null, fetchImpl = fetch)
   const logoCandidates = [];
 
   try {
-    const res = await fetchImpl(`${origin}/api/v1/config`, { headers });
+    const res = await fetchImpl(`${origin}/api/v1/config`, { headers, referrerPolicy: 'no-referrer' });
     if (res.ok) {
       const cfg = await res.json();
       const inst = cfg?.instance || {};
@@ -55,22 +114,20 @@ export async function fetchInstanceConfig(host, token = null, fetchImpl = fetch)
       if (inst.shortDescription) {
         shortDescription = String(inst.shortDescription).trim();
       }
-      // PeerTube v5+ instance avatars (優先度高)
       if (Array.isArray(inst.avatars) && inst.avatars.length) {
         const sorted = [...inst.avatars]
-          .filter((a) => a && a.path)
+          .filter((a) => a && (a.url || a.path))
           .sort((a, b) => Math.abs((a.width || 128) - 128) - Math.abs((b.width || 128) - 128));
         sorted.forEach((a) => {
-          const url = resolveMediaUrl(a.path, host);
+          const url = resolveMediaUrl(a.url || a.path, host);
           if (url && !logoCandidates.includes(url)) logoCandidates.push(url);
         });
       }
     }
   } catch {
-    // /api/v1/config が取れなくても標準ロゴパスにフォールバック
+    // /api/v1/config 取得失敗時は標準ロゴパスへフォールバック
   }
 
-  // PeerTube 標準・カスタムブランディングロゴパス
   const defaults = [
     `${origin}/client/assets/images/favicon.png`,
     `${origin}/client/assets/images/logo.svg`,
@@ -100,7 +157,7 @@ export async function performOAuthLogin(host, username, password, otpToken = '',
   const origin = buildOrigin(host);
   let cRes;
   try {
-    cRes = await fetchImpl(`${origin}/api/v1/oauth-clients/local`);
+    cRes = await fetchImpl(`${origin}/api/v1/oauth-clients/local`, { referrerPolicy: 'no-referrer' });
   } catch {
     throw new Error(
       `${host} のOAuthクライアント取得がブロックされました（CORS制限・HTTPS未対応・ドメイン誤りの可能性があります）`
@@ -133,7 +190,8 @@ export async function performOAuthLogin(host, username, password, otpToken = '',
     tRes = await fetchImpl(`${origin}/api/v1/users/token`, {
       method: 'POST',
       headers,
-      body
+      body,
+      referrerPolicy: 'no-referrer'
     });
   } catch {
     throw new Error('ログインリクエストがブロックされました（CORS制限の可能性があります。トークン直接入力をお試しください）');
@@ -183,7 +241,8 @@ export async function verifyTokenAndFetchUser(host, token, fetchImpl = fetch) {
   let res;
   try {
     res = await fetchImpl(`${origin}/api/v1/users/me`, {
-      headers: { Authorization: `Bearer ${token}` }
+      headers: { Authorization: `Bearer ${token}` },
+      referrerPolicy: 'no-referrer'
     });
   } catch {
     throw new Error(`${host} への認証確認が失敗しました（CORS制限またはネットワークエラーの可能性があります）`);
@@ -223,17 +282,16 @@ export async function fetchInstanceCatalog({
     return !norm || norm === hostNoPort;
   };
 
-  const upsertChannel = (ch, fallbackHost, videoMeta = null) => {
+  const upsertChannel = (ch, fallbackHost, videoMeta = null, fallbackAccount = null) => {
     if (!ch || !ch.name) return;
     const chHost = normalizeHost(ch.host || fallbackHost);
     if (localOnly && !isHostMatch(chHost)) return;
 
     const key = `${ch.name.toLowerCase()}@${chHost}`;
-    const avatarPath =
-      (Array.isArray(ch.avatars) && ch.avatars[0]?.path) ||
-      (ch.avatar && ch.avatar.path) ||
-      '';
-    const resolvedAvatar = resolveMediaUrl(avatarPath, host);
+    const avatarCandidates = extractChannelAvatarCandidates(ch, host, chHost);
+    if (!avatarCandidates.length && fallbackAccount) {
+      avatarCandidates.push(...extractChannelAvatarCandidates(fallbackAccount, host, chHost));
+    }
     const displayName = ch.displayName || ch.name;
 
     let entry = personMap.get(key);
@@ -251,7 +309,8 @@ export async function fetchInstanceCatalog({
         sampleTitles: [],
         primaryCategoryId: null,
         description: ch.description || '',
-        avatarUrl: resolvedAvatar || makeAvatarSvg(displayName, '#3f3f46', '#18181b'),
+        avatarUrl: avatarCandidates[0] || makeAvatarSvg(displayName, '#3f3f46', '#18181b'),
+        avatarCandidates,
         url: ch.url || `${origin}/c/${encodeURIComponent(ch.name)}/videos`
       };
       personMap.set(key, entry);
@@ -263,7 +322,12 @@ export async function fetchInstanceCatalog({
         entry.videoCount = ch.videosCount;
       }
       if (ch.description && !entry.description) entry.description = ch.description;
-      if (resolvedAvatar && entry.avatarUrl.startsWith('data:')) entry.avatarUrl = resolvedAvatar;
+      avatarCandidates.forEach((u) => {
+        if (!entry.avatarCandidates.includes(u)) entry.avatarCandidates.push(u);
+      });
+      if (entry.avatarUrl.startsWith('data:') && entry.avatarCandidates.length) {
+        entry.avatarUrl = entry.avatarCandidates[0];
+      }
     }
 
     if (videoMeta && !entry._seenVideoIds.has(videoMeta.uuid)) {
@@ -297,7 +361,7 @@ export async function fetchInstanceCatalog({
     const vHost = normalizeHost(ch.host || host);
     if (localOnly && !forceLocal && !isHostMatch(vHost)) return;
 
-    const thumbPath = v.thumbnailPath || v.previewPath || '';
+    const thumbCandidates = extractVideoThumbCandidates(v, host, vHost);
     const privacyId = v.privacy && typeof v.privacy.id === 'number' ? v.privacy.id : 1;
     const views = typeof v.views === 'number' ? v.views : 0;
     const likes = typeof v.likes === 'number' ? v.likes : 0;
@@ -315,7 +379,8 @@ export async function fetchInstanceCatalog({
         duration: typeof v.duration === 'number' ? v.duration : 0,
         privacy: privacyId,
         description: v.description || '',
-        thumbnailUrl: resolveMediaUrl(thumbPath, host) || makeThumbSvg(v.name || 'VIDEO', 'VIDEO', '#1e293b', '#475569'),
+        thumbnailUrl: thumbCandidates[0] || makeThumbSvg(v.name || 'VIDEO', 'VIDEO', '#1e293b', '#475569'),
+        thumbnailCandidates: thumbCandidates,
         url: v.url || `${origin}/w/${v.shortUUID || uuid}`
       });
     } else {
@@ -324,9 +389,15 @@ export async function fetchInstanceCatalog({
       if (v.description && !prev.description) prev.description = v.description;
       if (likes > prev.likes) prev.likes = likes;
       if (views > prev.views) prev.views = views;
+      thumbCandidates.forEach((u) => {
+        if (!prev.thumbnailCandidates.includes(u)) prev.thumbnailCandidates.push(u);
+      });
+      if (prev.thumbnailUrl.startsWith('data:') && prev.thumbnailCandidates.length) {
+        prev.thumbnailUrl = prev.thumbnailCandidates[0];
+      }
     }
 
-    upsertChannel(ch, host, { uuid, views, title: v.name || '', categoryId });
+    upsertChannel(ch, host, { uuid, views, title: v.name || '', categoryId }, v.account);
   };
 
   // 1. 動画マルチソース取得（人気順・新着順・低再生順）
@@ -342,7 +413,7 @@ export async function fetchInstanceCatalog({
       onProgress(`取得中... ${plan.label} (${page + 1}/${plan.pages}) / 動画 ${videoMap.size}本`);
       try {
         const url = `${origin}/api/v1/videos?${localParam}count=50&sort=${plan.sort}&start=${page * 50}`;
-        const res = await fetchImpl(url, { headers });
+        const res = await fetchImpl(url, { headers, referrerPolicy: 'no-referrer' });
         if (!res.ok) {
           if (videoMap.size === 0 && !firstRequestError) {
             firstRequestError = new Error(`HTTP ${res.status}`);
@@ -367,7 +438,10 @@ export async function fetchInstanceCatalog({
   for (let page = 0; page < 2; page++) {
     onProgress(`ログイン限定・自分の動画を取得中... (${page + 1}/2)`);
     try {
-      const meRes = await fetchImpl(`${origin}/api/v1/users/me/videos?count=100&start=${page * 100}`, { headers });
+      const meRes = await fetchImpl(`${origin}/api/v1/users/me/videos?count=100&start=${page * 100}`, {
+        headers,
+        referrerPolicy: 'no-referrer'
+      });
       if (!meRes.ok) break;
       const meData = await meRes.json();
       const meItems = Array.isArray(meData.data) ? meData.data : [];
@@ -383,7 +457,10 @@ export async function fetchInstanceCatalog({
   for (let page = 0; page < 3; page++) {
     onProgress(`人物（チャンネル）取得中... (${page + 1}/3) / 現在 ${personMap.size}人`);
     try {
-      const chRes = await fetchImpl(`${origin}/api/v1/video-channels?count=50&start=${page * 50}`, { headers });
+      const chRes = await fetchImpl(`${origin}/api/v1/video-channels?count=50&start=${page * 50}`, {
+        headers,
+        referrerPolicy: 'no-referrer'
+      });
       if (!chRes.ok) break;
       const chData = await chRes.json();
       const chItems = Array.isArray(chData.data) ? chData.data : [];
@@ -421,12 +498,23 @@ export async function fetchInstanceCatalog({
 }
 
 /**
- * 保護サムネイル／アバター／インスタンスロゴ候補用の Blob ObjectURL キャッシュローダー
+ * 保護サムネイル／アバター／インスタンスロゴ用の多段フォールバック＆Blobキャッシュローダー
+ * 1. Authorization: Bearer 付き fetch() → Blob ObjectURL
+ * 2. PeerTube 公式 POST /api/v1/videos/{id}/token → ?videoFileToken=...（CORSプリフライト不要）
+ * 3. 複数候補 URL（thumbnails[] / thumbnailPath / previewPath / 連合元ホスト）を順次試行
+ * 4. すべて失敗した場合のみ SVG フォールバック
  */
 export class ProtectedMediaLoader {
   constructor() {
-    this.cache = new Map();
+    this.cache = new Map(); // originalUrl -> blobObjectUrl or tokenizedUrl
     this.inflight = new Map();
+    this.videoFileTokens = new Map(); // videoId -> { token, expiresAt }
+    this.tokenInflight = new Map();
+  }
+
+  getCached(url) {
+    if (!url) return null;
+    return this.cache.get(url) || null;
   }
 
   async resolve(originalUrl, authToken, fetchImpl = fetch) {
@@ -443,10 +531,17 @@ export class ProtectedMediaLoader {
     const promise = (async () => {
       try {
         const res = await fetchImpl(originalUrl, {
-          headers: { Authorization: `Bearer ${authToken}` }
+          headers: { Authorization: `Bearer ${authToken}` },
+          referrerPolicy: 'no-referrer'
         });
         if (!res.ok) return null;
+        const ct = (res.headers?.get?.('content-type') || '').toLowerCase();
+        // ログインページ等のHTML誤キャッシュを防止
+        if (ct && !ct.startsWith('image/') && ct !== 'application/octet-stream') {
+          return null;
+        }
         const blob = await res.blob();
+        if (!blob || blob.size === 0) return null;
         const objectUrl = URL.createObjectURL(blob);
         this.cache.set(originalUrl, objectUrl);
         return objectUrl;
@@ -461,11 +556,48 @@ export class ProtectedMediaLoader {
     return promise;
   }
 
-  async handleImageError(imgEl, authToken, fallbackBuilder) {
+  async fetchVideoFileToken(host, videoId, authToken, fetchImpl = fetch) {
+    if (!host || !videoId || !authToken) return null;
+    const cached = this.videoFileTokens.get(videoId);
+    if (cached && cached.expiresAt > Date.now() + 15_000) {
+      return cached.token;
+    }
+    if (this.tokenInflight.has(videoId)) {
+      return this.tokenInflight.get(videoId);
+    }
+
+    const origin = buildOrigin(host);
+    const promise = (async () => {
+      try {
+        const res = await fetchImpl(`${origin}/api/v1/videos/${encodeURIComponent(videoId)}/token`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${authToken}` },
+          referrerPolicy: 'no-referrer'
+        });
+        if (!res.ok) return null;
+        const data = await res.json();
+        const fileToken = data?.files?.token;
+        if (!fileToken) return null;
+        const expiresAt = data?.files?.expires ? Date.parse(data.files.expires) || Date.now() + 1800_000 : Date.now() + 1800_000;
+        this.videoFileTokens.set(videoId, { token: fileToken, expiresAt });
+        return fileToken;
+      } catch {
+        return null;
+      } finally {
+        this.tokenInflight.delete(videoId);
+      }
+    })();
+
+    this.tokenInflight.set(videoId, promise);
+    return promise;
+  }
+
+  async handleImageError(imgEl, authToken, fallbackBuilder, host = '') {
     if (!imgEl || imgEl.dataset.fallbackDone === '1') return;
 
-    // 1. まず現在のURLに対して認証付き fetch を試す
     const origUrl = imgEl.dataset.origSrc || imgEl.getAttribute('src') || '';
+
+    // 1. Authorization: Bearer 付き fetch() で保護メディアを取得
     if (imgEl.dataset.triedAuth !== '1') {
       imgEl.dataset.triedAuth = '1';
       if (authToken && /^https?:\/\//i.test(origUrl)) {
@@ -477,7 +609,22 @@ export class ProtectedMediaLoader {
       }
     }
 
-    // 2. インスタンスロゴ等の複数候補 URL があれば順番に試行
+    // 2. PeerTube 公式 videoFileToken クエリパラメータで認証（CORSプリフライト不要）
+    if (imgEl.dataset.triedVideoToken !== '1' && imgEl.dataset.videoId && authToken && host && /^https?:\/\//i.test(origUrl)) {
+      imgEl.dataset.triedVideoToken = '1';
+      const fileToken = await this.fetchVideoFileToken(host, imgEl.dataset.videoId, authToken);
+      if (fileToken) {
+        const sep = origUrl.includes('?') ? '&' : '?';
+        const tokenizedUrl = `${origUrl}${sep}videoFileToken=${encodeURIComponent(fileToken)}`;
+        if (typeof imgEl.addEventListener === 'function') {
+          imgEl.addEventListener('load', () => this.cache.set(origUrl, tokenizedUrl), { once: true });
+        }
+        imgEl.src = tokenizedUrl;
+        return;
+      }
+    }
+
+    // 3. 複数候補 URL（thumbnails[] / previewPath / thumbnailPath / ロゴ候補等）を順番に試行
     if (imgEl.dataset.candidates) {
       try {
         const list = JSON.parse(imgEl.dataset.candidates);
@@ -486,7 +633,8 @@ export class ProtectedMediaLoader {
           imgEl.dataset.candidateIdx = String(idx);
           imgEl.dataset.origSrc = list[idx];
           imgEl.dataset.triedAuth = '';
-          imgEl.src = list[idx];
+          imgEl.dataset.triedVideoToken = '';
+          imgEl.src = this.getCached(list[idx]) || list[idx];
           return;
         }
       } catch {
@@ -494,20 +642,24 @@ export class ProtectedMediaLoader {
       }
     }
 
-    // 3. 最終SVGフォールバック
+    // 4. 最終SVGフォールバック
     imgEl.dataset.fallbackDone = '1';
     imgEl.src = typeof fallbackBuilder === 'function' ? fallbackBuilder() : fallbackBuilder;
   }
 
   revokeAll() {
-    for (const objectUrl of this.cache.values()) {
-      try {
-        URL.revokeObjectURL(objectUrl);
-      } catch {
-        // Ignore
+    for (const val of this.cache.values()) {
+      if (typeof val === 'string' && val.startsWith('blob:')) {
+        try {
+          URL.revokeObjectURL(val);
+        } catch {
+          // Ignore
+        }
       }
     }
     this.cache.clear();
     this.inflight.clear();
+    this.videoFileTokens.clear();
+    this.tokenInflight.clear();
   }
 }

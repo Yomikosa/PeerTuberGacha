@@ -16,6 +16,7 @@ import {
 import {
   normalizeHost,
   isValidHost,
+  extractVideoThumbCandidates,
   fetchInstanceConfig,
   performOAuthLogin,
   verifyTokenAndFetchUser,
@@ -287,24 +288,71 @@ test('mandatory authentication enforcement, OAuth 2FA detection, and multi-sourc
   assert.equal(persons.length, 2);
 });
 
-test('ProtectedMediaLoader caches Blob URLs and revokes them cleanly', async () => {
+test('extractVideoThumbCandidates supports PeerTube v7-v9 thumbnails[], thumbnailPath, previewPath, and origin host', () => {
+  const cands = extractVideoThumbCandidates(
+    {
+      thumbnails: [
+        { width: 280, path: '/lazy-static/thumbnails/small.jpg' },
+        { width: 560, path: '/lazy-static/thumbnails/med.jpg' }
+      ],
+      thumbnailPath: '/lazy-static/thumbnails/legacy.jpg',
+      previewPath: '/lazy-static/previews/preview.jpg'
+    },
+    'tube.example',
+    'origin.example'
+  );
+  assert.equal(cands[0], 'https://tube.example/lazy-static/thumbnails/med.jpg');
+  assert.ok(cands.includes('https://tube.example/lazy-static/thumbnails/legacy.jpg'));
+  assert.ok(cands.includes('https://tube.example/lazy-static/previews/preview.jpg'));
+  assert.ok(cands.includes('https://origin.example/lazy-static/previews/preview.jpg'));
+});
+
+test('ProtectedMediaLoader caches image Blobs, rejects HTML responses, and fetches videoFileToken', async () => {
   const loader = new ProtectedMediaLoader();
   let fetchCount = 0;
   const mockFetch = async (url, init) => {
     fetchCount += 1;
     assert.equal(init.headers.Authorization, 'Bearer secret-token');
+    if (url.includes('html-login')) {
+      return {
+        ok: true,
+        headers: new Headers({ 'content-type': 'text/html' }),
+        blob: async () => new Blob(['<html>login</html>'], { type: 'text/html' })
+      };
+    }
+    if (url.endsWith('/api/v1/videos/vid-99/token')) {
+      assert.equal(init.method, 'POST');
+      return {
+        ok: true,
+        json: async () => ({ files: { token: 'vftok_abc', expires: new Date(Date.now() + 600_000).toISOString() } })
+      };
+    }
     return {
       ok: true,
-      blob: async () => new Blob(['fake-image'], { type: 'image/png' })
+      headers: new Headers({ 'content-type': 'image/jpeg' }),
+      blob: async () => new Blob(['fake-image'], { type: 'image/jpeg' })
     };
   };
 
+  // HTML response must be rejected
+  const bad = await loader.resolve('https://tube.example/html-login', 'secret-token', mockFetch);
+  assert.equal(bad, null);
+
+  // Image Blob cached
   const u1 = await loader.resolve('https://tube.example/static/thumb.jpg', 'secret-token', mockFetch);
   const u2 = await loader.resolve('https://tube.example/static/thumb.jpg', 'secret-token', mockFetch);
   assert.ok(u1 && u1.startsWith('blob:'));
   assert.equal(u1, u2);
-  assert.equal(fetchCount, 1);
+  assert.equal(fetchCount, 2);
+
+  // Official videoFileToken fetch & cache
+  const t1 = await loader.fetchVideoFileToken('tube.example', 'vid-99', 'secret-token', mockFetch);
+  const t2 = await loader.fetchVideoFileToken('tube.example', 'vid-99', 'secret-token', mockFetch);
+  assert.equal(t1, 'vftok_abc');
+  assert.equal(t1, t2);
+  assert.equal(fetchCount, 3);
 
   loader.revokeAll();
   assert.equal(loader.cache.size, 0);
+  assert.equal(loader.videoFileTokens.size, 0);
 });

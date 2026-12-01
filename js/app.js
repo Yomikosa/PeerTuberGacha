@@ -58,6 +58,7 @@ import {
 const mediaLoader = new ProtectedMediaLoader();
 
 const state = {
+  mediaLoader,
   host: '',
   instanceInfo: null, // { host, name, shortDescription, logoUrl, logoCandidates }
   authToken: null, // メモリ上のみ（localStorageには一切保存しない）
@@ -453,7 +454,7 @@ function initEvents() {
     (e) => {
       const target = e.target;
       if (target && target.tagName === 'IMG' && target.dataset.protectedMedia) {
-        mediaLoader.handleImageError(target, state.authToken, () => buildFallbackForImg(target));
+        mediaLoader.handleImageError(target, state.authToken, () => buildFallbackForImg(target), state.host);
       }
     },
     true

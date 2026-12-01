@@ -121,20 +121,45 @@ export function getPackPool(state, packId, mode = state.mode) {
 }
 
 /**
+ * 保護メディア・複数候補・no-referrer・キャッシュ再利用を一元付与する<img>属性ビルダー
+ */
+function mediaImgAttrs(state, { url, candidates = [], kind, title, tag = '', videoId = '' }) {
+  const list = Array.isArray(candidates) && candidates.length ? candidates : url ? [url] : [];
+  const primary = list[0] || url || '';
+  const cached = state?.mediaLoader?.getCached?.(primary) || '';
+  const src = cached || primary;
+  const parts = [
+    `src="${esc(src)}"`,
+    `referrerpolicy="no-referrer"`,
+    `data-orig-src="${esc(primary)}"`,
+    `data-candidate-idx="0"`,
+    `data-candidates="${esc(JSON.stringify(list))}"`,
+    `data-protected-media="${esc(kind)}"`,
+    `data-media-title="${esc(title)}"`
+  ];
+  if (tag) parts.push(`data-media-tag="${esc(tag)}"`);
+  if (videoId) parts.push(`data-video-id="${esc(videoId)}"`);
+  return parts.join(' ');
+}
+
+/**
  * インスタンスロゴ<img>へ候補URLとフォールバック属性をセット
  */
-function applyInstanceLogoToImg(imgEl, instanceInfo) {
+function applyInstanceLogoToImg(imgEl, instanceInfo, state = null) {
   if (!imgEl || !instanceInfo) return;
   const candidates = instanceInfo.logoCandidates || [];
   const firstUrl = candidates[0] || instanceInfo.logoUrl || makeInstanceLogoSvg(instanceInfo.name);
+  const cached = state?.mediaLoader?.getCached?.(firstUrl) || '';
+  imgEl.referrerPolicy = 'no-referrer';
   imgEl.dataset.triedAuth = '';
+  imgEl.dataset.triedVideoToken = '';
   imgEl.dataset.fallbackDone = '';
   imgEl.dataset.candidateIdx = '0';
   imgEl.dataset.candidates = JSON.stringify(candidates);
   imgEl.dataset.origSrc = firstUrl;
   imgEl.dataset.mediaTitle = instanceInfo.name || instanceInfo.host || 'PeerTube';
   imgEl.alt = `${instanceInfo.name || 'PeerTube'} ロゴ`;
-  imgEl.src = firstUrl;
+  imgEl.src = cached || firstUrl;
 }
 
 /**
@@ -160,7 +185,7 @@ export function renderGateSavedInstances(summaries) {
       return `
         <button type="button" data-gate-preset="${esc(s.host)}" class="saved-inst-btn">
           <div class="saved-inst-left">
-            <img src="${esc(logoSrc)}" data-orig-src="${esc(logoSrc)}" data-protected-media="logo" data-media-title="${esc(s.name || s.host)}" alt="" class="saved-inst-logo" />
+            <img src="${esc(logoSrc)}" referrerpolicy="no-referrer" data-orig-src="${esc(logoSrc)}" data-protected-media="logo" data-media-title="${esc(s.name || s.host)}" alt="" class="saved-inst-logo" />
             <div style="min-width:0;">
               <div class="list-row-title truncate">${esc(s.name || s.host)}ガチャ</div>
               <div class="list-row-sub truncate">${esc(s.host)}</div>
@@ -197,9 +222,9 @@ export function renderAllUI(state) {
   // 左上ブランドを「[インスタンスのロゴ](インスタンス名)ガチャ」に反映
   document.title = `${brandTitle}｜無料カードガチャ`;
   document.getElementById('header-brand-name').textContent = brandTitle;
-  applyInstanceLogoToImg(document.getElementById('header-instance-logo'), inst);
-  applyInstanceLogoToImg(document.getElementById('pack-instance-logo'), inst);
-  applyInstanceLogoToImg(document.getElementById('overlay-pack-logo'), inst);
+  applyInstanceLogoToImg(document.getElementById('header-instance-logo'), inst, state);
+  applyInstanceLogoToImg(document.getElementById('pack-instance-logo'), inst, state);
+  applyInstanceLogoToImg(document.getElementById('overlay-pack-logo'), inst, state);
   document.getElementById('overlay-pack-brand').textContent = brandTitle;
 
   const userLabel = state.authUser ? `@${state.authUser}` : state.host;
@@ -302,7 +327,7 @@ function renderDesktopSidebar(state, inst) {
       scHtml += `
         <div data-detail-type="video" data-detail-id="${esc(item.id)}" class="showcase-slot rarity-${item.rarity}" title="${esc(item.title)}">
           <div class="showcase-slot-inner">
-            <img src="${esc(item.thumbnailUrl)}" data-orig-src="${esc(item.thumbnailUrl)}" data-protected-media="video" data-media-title="${esc(item.title)}" data-media-tag="${esc(item.rarity)}" alt="" class="card-thumb" />
+            <img ${mediaImgAttrs(state, { url: item.thumbnailUrl, candidates: item.thumbnailCandidates, kind: 'video', title: item.title, tag: item.rarity, videoId: item.id })} alt="" class="card-thumb" />
           </div>
         </div>
       `;
@@ -310,7 +335,7 @@ function renderDesktopSidebar(state, inst) {
       scHtml += `
         <div data-detail-type="person" data-detail-id="${esc(item.id)}" class="showcase-slot rarity-${item.rarity}" title="${esc(item.name)}">
           <div class="showcase-person-inner">
-            <img src="${esc(item.avatarUrl)}" data-orig-src="${esc(item.avatarUrl)}" data-protected-media="person" data-media-title="${esc(item.name)}" alt="" style="width:28px;height:28px;border-radius:50%;object-fit:cover;" />
+            <img ${mediaImgAttrs(state, { url: item.avatarUrl, candidates: item.avatarCandidates, kind: 'person', title: item.name })} alt="" style="width:28px;height:28px;border-radius:50%;object-fit:cover;" />
           </div>
         </div>
       `;
@@ -393,7 +418,7 @@ function renderSingleVideoCard(state, v, isNew) {
       <div class="holo-glare"></div>
       <div class="card-inner">
         <div class="card-thumb-wrap">
-          <img src="${esc(v.thumbnailUrl)}" data-orig-src="${esc(v.thumbnailUrl)}" data-protected-media="video" data-media-title="${esc(v.title)}" data-media-tag="${esc(v.rarity)}" alt="${esc(v.title)}" class="card-thumb" />
+          <img ${mediaImgAttrs(state, { url: v.thumbnailUrl, candidates: v.thumbnailCandidates, kind: 'video', title: v.title, tag: v.rarity, videoId: v.id })} alt="${esc(v.title)}" class="card-thumb" />
           <div class="card-badges-tl">
             <span class="pill-tag ${RARITY_META[v.rarity].badgeClass}">${v.rarity}</span>
             <span class="pill-tag pill-dark">${esc(tierDef.name)}</span>
@@ -431,7 +456,7 @@ function renderSinglePersonCard(state, p, isNew) {
             <span class="pill-tag ${RARITY_META[p.rarity].badgeClass}">${p.rarity}</span>
             ${isNew ? '<span class="pill-tag pill-new">NEW!</span>' : `<span class="pill-tag" style="background:rgba(255,255,255,0.16);color:#fff;">×${cnt}</span>`}
           </div>
-          <img src="${esc(p.avatarUrl)}" data-orig-src="${esc(p.avatarUrl)}" data-protected-media="person" data-media-title="${esc(p.name)}" alt="${esc(p.name)}" class="person-avatar-lg" />
+          <img ${mediaImgAttrs(state, { url: p.avatarUrl, candidates: p.avatarCandidates, kind: 'person', title: p.name })} alt="${esc(p.name)}" class="person-avatar-lg" />
           <div style="margin-top:10px;font-size:16px;font-weight:900;line-height:1.25;">${esc(p.name)}</div>
           <div style="font-size:11px;color:#d4d4d8;font-weight:600;margin-top:2px;">@${esc(p.handle)}・${esc(catDef.name)}</div>
         </div>
@@ -453,7 +478,7 @@ function renderSinglePersonCard(state, p, isNew) {
 }
 
 function renderFlipGridCard(state, res, idx, instantReveal) {
-  const inst = state.instanceInfo || { name: state.host, logoUrl: '' };
+  const inst = state.instanceInfo || { name: state.host, logoUrl: '', logoCandidates: [] };
   const logoSrc = inst.logoUrl || makeInstanceLogoSvg(inst.name);
   const item = res.item;
   const isHigh = ['SSR', 'UR', 'LR'].includes(item.rarity);
@@ -465,7 +490,7 @@ function renderFlipGridCard(state, res, idx, instantReveal) {
         <div data-detail-type="video" data-detail-id="${esc(item.id)}" class="card-frame rarity-${item.rarity} ${isHigh ? 'card-shine' : ''}" style="height:100%;">
           <div class="card-inner">
             <div class="card-thumb-wrap">
-              <img src="${esc(item.thumbnailUrl)}" data-orig-src="${esc(item.thumbnailUrl)}" data-protected-media="video" data-media-title="${esc(item.title)}" data-media-tag="${esc(item.rarity)}" alt="" loading="lazy" class="card-thumb" />
+              <img ${mediaImgAttrs(state, { url: item.thumbnailUrl, candidates: item.thumbnailCandidates, kind: 'video', title: item.title, tag: item.rarity, videoId: item.id })} alt="" class="card-thumb" />
               <div class="card-badges-tl">
                 <span class="pill-tag pill-tag-sm ${RARITY_META[item.rarity].badgeClass}">${item.rarity}</span>
                 ${privacyBadgeHtml(item.privacy, true)}
@@ -489,7 +514,7 @@ function renderFlipGridCard(state, res, idx, instantReveal) {
             <div class="person-card-body">
               <span class="pill-tag pill-tag-sm ${RARITY_META[item.rarity].badgeClass}" style="position:absolute;top:6px;left:6px;">${item.rarity}</span>
               ${res.isNew ? '<span class="pill-tag pill-tag-sm pill-new" style="position:absolute;top:6px;right:6px;">NEW</span>' : ''}
-              <img src="${esc(item.avatarUrl)}" data-orig-src="${esc(item.avatarUrl)}" data-protected-media="person" data-media-title="${esc(item.name)}" alt="" loading="lazy" class="person-avatar-sm" />
+              <img ${mediaImgAttrs(state, { url: item.avatarUrl, candidates: item.avatarCandidates, kind: 'person', title: item.name })} alt="" class="person-avatar-sm" />
               <div class="person-name-sm line-clamp-1">${esc(item.name)}</div>
               <div class="person-handle-sm truncate">@${esc(item.handle)}</div>
               <div class="person-followers-sm tabular">フォロワー ${formatCompactNum(item.followers)}</div>
@@ -504,7 +529,7 @@ function renderFlipGridCard(state, res, idx, instantReveal) {
         <div class="flip-face-front">${frontHtml}</div>
         <div class="flip-face-back ${backRarityClass}">
           <div class="flip-back-inner">
-            <img src="${esc(logoSrc)}" data-orig-src="${esc(logoSrc)}" data-protected-media="logo" data-media-title="${esc(inst.name)}" alt="" class="flip-back-logo" />
+            <img ${mediaImgAttrs(state, { url: logoSrc, candidates: inst.logoCandidates, kind: 'logo', title: inst.name })} alt="" class="flip-back-logo" />
             <span class="flip-back-hint">TAP TO OPEN</span>
           </div>
         </div>
@@ -734,7 +759,7 @@ export function renderCollection(state) {
           <div data-detail-type="video" data-detail-id="${esc(item.id)}" class="card-frame rarity-${item.rarity}">
             <div class="card-inner">
               <div class="card-thumb-wrap">
-                <img src="${esc(item.thumbnailUrl)}" data-orig-src="${esc(item.thumbnailUrl)}" data-protected-media="video" data-media-title="${esc(item.title)}" data-media-tag="${esc(item.rarity)}" alt="" loading="lazy" class="card-thumb" />
+                <img ${mediaImgAttrs(state, { url: item.thumbnailUrl, candidates: item.thumbnailCandidates, kind: 'video', title: item.title, tag: item.rarity, videoId: item.id })} alt="" loading="lazy" class="card-thumb" />
                 <div class="card-badges-tl">
                   <span class="pill-tag pill-tag-sm ${RARITY_META[item.rarity].badgeClass}">${item.rarity}</span>
                   ${privacyBadgeHtml(item.privacy, true)}
@@ -759,7 +784,7 @@ export function renderCollection(state) {
             <div class="person-card-body">
               <span class="pill-tag pill-tag-sm ${RARITY_META[item.rarity].badgeClass}" style="position:absolute;top:6px;left:6px;">${item.rarity}</span>
               <span class="pill-tag pill-tag-sm tabular" style="position:absolute;top:6px;right:6px;background:var(--bg-subtle);color:var(--text-secondary);box-shadow:none;">${isFav ? '<span style="color:var(--accent-red);">♥</span> ' : ''}×${cnt}</span>
-              <img src="${esc(item.avatarUrl)}" data-orig-src="${esc(item.avatarUrl)}" data-protected-media="person" data-media-title="${esc(item.name)}" alt="" loading="lazy" class="person-avatar-sm" />
+              <img ${mediaImgAttrs(state, { url: item.avatarUrl, candidates: item.avatarCandidates, kind: 'person', title: item.name })} alt="" loading="lazy" class="person-avatar-sm" />
               <div class="person-name-sm line-clamp-1">${esc(item.name)}</div>
               <div class="person-handle-sm truncate">@${esc(item.handle)}</div>
               <div class="person-followers-sm tabular">フォロワー ${formatCompactNum(item.followers)}</div>
@@ -819,12 +844,19 @@ export function openDetailModal(state, type, id) {
   if (isVideo) {
     const tierDef = VIDEO_PACKS.find((p) => p.id === item.pack) || VIDEO_PACKS[0];
     const thumbEl = document.getElementById('detail-thumb');
+    const cands = Array.isArray(item.thumbnailCandidates) && item.thumbnailCandidates.length ? item.thumbnailCandidates : [item.thumbnailUrl];
+    const primary = cands[0] || item.thumbnailUrl;
+    thumbEl.referrerPolicy = 'no-referrer';
     thumbEl.dataset.triedAuth = '';
+    thumbEl.dataset.triedVideoToken = '';
     thumbEl.dataset.fallbackDone = '';
-    thumbEl.dataset.origSrc = item.thumbnailUrl;
+    thumbEl.dataset.candidateIdx = '0';
+    thumbEl.dataset.candidates = JSON.stringify(cands);
+    thumbEl.dataset.origSrc = primary;
+    thumbEl.dataset.videoId = item.id;
     thumbEl.dataset.mediaTitle = item.title;
     thumbEl.dataset.mediaTag = item.rarity;
-    thumbEl.src = item.thumbnailUrl;
+    thumbEl.src = state?.mediaLoader?.getCached?.(primary) || primary;
 
     const rEl = document.getElementById('detail-v-rarity');
     rEl.className = `pill-tag ${RARITY_META[item.rarity].badgeClass}`;
@@ -848,11 +880,18 @@ export function openDetailModal(state, type, id) {
   } else {
     const catDef = PERSON_PACKS.find((p) => p.id === item.pack) || PERSON_PACKS[0];
     const avEl = document.getElementById('detail-avatar');
+    const cands = Array.isArray(item.avatarCandidates) && item.avatarCandidates.length ? item.avatarCandidates : [item.avatarUrl];
+    const primary = cands[0] || item.avatarUrl;
+    avEl.referrerPolicy = 'no-referrer';
     avEl.dataset.triedAuth = '';
+    avEl.dataset.triedVideoToken = '';
     avEl.dataset.fallbackDone = '';
-    avEl.dataset.origSrc = item.avatarUrl;
+    avEl.dataset.candidateIdx = '0';
+    avEl.dataset.candidates = JSON.stringify(cands);
+    avEl.dataset.origSrc = primary;
+    avEl.dataset.videoId = '';
     avEl.dataset.mediaTitle = item.name;
-    avEl.src = item.avatarUrl;
+    avEl.src = state?.mediaLoader?.getCached?.(primary) || primary;
 
     const rEl = document.getElementById('detail-p-rarity');
     rEl.className = `pill-tag ${RARITY_META[item.rarity].badgeClass}`;
@@ -936,7 +975,7 @@ export function renderShowcaseModal(state) {
         <div data-detail-type="video" data-detail-id="${esc(item.id)}" class="showcase-slot rarity-${item.rarity}">
           <div class="showcase-slot-inner">
             <div style="position:relative;flex:1;background:#27272a;overflow:hidden;">
-              <img src="${esc(item.thumbnailUrl)}" data-orig-src="${esc(item.thumbnailUrl)}" data-protected-media="video" data-media-title="${esc(item.title)}" data-media-tag="${esc(item.rarity)}" alt="" class="card-thumb" />
+              <img ${mediaImgAttrs(state, { url: item.thumbnailUrl, candidates: item.thumbnailCandidates, kind: 'video', title: item.title, tag: item.rarity, videoId: item.id })} alt="" class="card-thumb" />
               <span class="pill-tag pill-tag-sm ${RARITY_META[item.rarity].badgeClass}" style="position:absolute;top:4px;left:4px;font-size:7px;">${item.rarity}</span>
             </div>
             <div class="showcase-caption truncate">${esc(item.title)}</div>
@@ -948,7 +987,7 @@ export function renderShowcaseModal(state) {
         <div data-detail-type="person" data-detail-id="${esc(item.id)}" class="showcase-slot rarity-${item.rarity}">
           <div class="showcase-person-inner">
             <span class="pill-tag pill-tag-sm ${RARITY_META[item.rarity].badgeClass}" style="position:absolute;top:4px;left:4px;font-size:7px;">${item.rarity}</span>
-            <img src="${esc(item.avatarUrl)}" data-orig-src="${esc(item.avatarUrl)}" data-protected-media="person" data-media-title="${esc(item.name)}" alt="" class="showcase-avatar" />
+            <img ${mediaImgAttrs(state, { url: item.avatarUrl, candidates: item.avatarCandidates, kind: 'person', title: item.name })} alt="" class="showcase-avatar" />
             <div class="showcase-caption truncate" style="width:100%;text-align:center;">${esc(item.name)}</div>
           </div>
         </div>
