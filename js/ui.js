@@ -646,6 +646,36 @@ export function renderPackPills(state) {
       `;
     })
     .join('');
+
+  syncAllGenreScrollFades();
+}
+
+export function updateScrollFadeMask(el) {
+  if (!el) return;
+  const maxScroll = el.scrollWidth - el.clientWidth;
+  if (maxScroll <= 2) {
+    el.dataset.scrollFade = 'none';
+    return;
+  }
+  const hasLeft = el.scrollLeft > 2;
+  const hasRight = el.scrollLeft < maxScroll - 2;
+  if (hasLeft && hasRight) el.dataset.scrollFade = 'both';
+  else if (hasLeft) el.dataset.scrollFade = 'left';
+  else if (hasRight) el.dataset.scrollFade = 'right';
+  else el.dataset.scrollFade = 'none';
+}
+
+export function syncAllGenreScrollFades() {
+  const run = () => {
+    ['pack-pills', 'col-pack-pills'].forEach((id) => {
+      updateScrollFadeMask(document.getElementById(id));
+    });
+  };
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(run);
+  } else {
+    run();
+  }
 }
 
 function renderFlipGridCard(state, res, idx, instantReveal) {
@@ -1204,6 +1234,7 @@ export function renderCollection(state) {
       return `<button type="button" data-col-pack="${esc(val)}" class="col-genre-pill ${active ? 'is-active' : ''}">${esc(p.name)}</button>`;
     })
     .join('');
+  syncAllGenreScrollFades();
 
   // Scope list for selected pack (for accurate section owned/total progress)
   const scopedList = state.colPack === 'ALL' ? ctx.list : ctx.list.filter((item) => item.pack === state.colPack);

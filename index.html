@@ -152,7 +152,7 @@
       <section id="tab-gacha" class="tab-section">
         <!-- Top Pack Selector & Lead Copy (Mode switches by swiping the pack left/right!) -->
         <div class="gacha-top-controls">
-          <div id="pack-pills" class="pack-pills" aria-label="パック選択"></div>
+          <div id="pack-pills" class="pack-pills genre-scroll-fade" aria-label="パック選択"></div>
 
           <p id="gacha-lead-copy" class="lead-copy">
             パックを開けると実在のPeerTube動画がカードで出てくる。再生数が多いほどレア。何回引いても無料。
@@ -266,12 +266,12 @@
             </div>
 
             <!-- Mode + Pack/Genre Pills -->
-            <div class="col-pack-row">
+            <div class="col-pack-row col-pack-bar">
               <div class="col-seg-pill" role="tablist" aria-label="図鑑モード">
                 <button type="button" data-mode="video" class="mode-btn seg-btn is-active">動画</button>
                 <button type="button" data-mode="person" class="mode-btn seg-btn">人物</button>
               </div>
-              <div id="col-pack-pills" class="col-pack-row"></div>
+              <div id="col-pack-pills" class="col-genre-strip genre-scroll-fade"></div>
             </div>
 
             <!-- Thin Progress Line -->

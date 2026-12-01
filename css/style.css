@@ -5346,5 +5346,96 @@ a:focus-visible {
   }
 }
 
+/* ==========================================================================
+   12. SINGLE-ROW HORIZONTAL GENRE SCROLL WITH SMOOTH EDGE FADE GRADIENTS
+   ========================================================================== */
+.pack-pills {
+  width: 100%;
+  display: flex;
+  flex-wrap: nowrap !important;
+  overflow-x: auto !important;
+  overflow-y: hidden;
+  justify-content: flex-start !important;
+  padding: 2px 6px 4px;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.pack-pills::-webkit-scrollbar {
+  display: none;
+}
+
+/* 並び切る時は中央揃え、溢れる時は左端から自然にスクロール */
+.pack-pills > :first-child {
+  margin-left: auto;
+}
+
+.pack-pills > :last-child {
+  margin-right: auto;
+}
+
+.col-pack-bar {
+  width: 100%;
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: nowrap !important;
+  overflow: visible !important;
+  gap: 8px;
+}
+
+.col-pack-bar .col-seg-pill {
+  flex-shrink: 0;
+}
+
+.col-genre-strip {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+  gap: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px 4px;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.col-genre-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.col-genre-strip .col-genre-pill {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* 端がぷっつり切れず背景へ自然に溶けるグラデーションフェード */
+.genre-scroll-fade[data-scroll-fade='none'] {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+.genre-scroll-fade[data-scroll-fade='right'] {
+  -webkit-mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 44px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 44px), transparent 100%);
+}
+
+.genre-scroll-fade[data-scroll-fade='left'] {
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 44px, #000 100%);
+  mask-image: linear-gradient(to right, transparent 0%, #000 44px, #000 100%);
+}
+
+.genre-scroll-fade[data-scroll-fade='both'] {
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 44px, #000 calc(100% - 44px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0%, #000 44px, #000 calc(100% - 44px), transparent 100%);
+}
+
 
 
