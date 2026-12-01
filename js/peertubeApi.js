@@ -231,7 +231,8 @@ export async function performOAuthLogin(host, username, password, otpToken = '',
 }
 
 /**
- * トークン検証 & ログインユーザー情報取得（必須ログイン検証用）
+ * トークン検証 & ログインユーザー情報取得（必須ログイン検証 + 暗号化鍵素材取得用）
+ * /api/v1/users/me の非公開フィールド（id, email, createdAt 等）はログイン成功時のみ取得可能
  */
 export async function verifyTokenAndFetchUser(host, token, fetchImpl = fetch) {
   if (!token || !String(token).trim()) {
@@ -251,7 +252,22 @@ export async function verifyTokenAndFetchUser(host, token, fetchImpl = fetch) {
     throw new Error(`認証に失敗しました (HTTP ${res.status})。トークンまたはログイン情報をご確認ください。`);
   }
   const data = await res.json();
-  return data.username || data.account?.displayName || data.account?.name || 'ユーザー';
+  const username = String(data.username || data.account?.name || data.account?.displayName || '').trim();
+  const userId = String(data.id ?? data.account?.id ?? username);
+  const email = String(data.email || '').trim().toLowerCase();
+  const createdAt = String(data.createdAt || '');
+  const accountId = String(data.account?.id ?? '');
+  if (!username && !userId) {
+    throw new Error('認証済みアカウント情報を取得できませんでした');
+  }
+  return {
+    username: username || 'ユーザー',
+    userId,
+    email,
+    createdAt,
+    accountId,
+    keyMaterial: `${String(host).toLowerCase()}|${userId}|${username}|${email}|${createdAt}|${accountId}`
+  };
 }
 
 /**

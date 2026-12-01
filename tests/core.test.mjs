@@ -5,13 +5,12 @@ import { RARITY_ORDER } from '../js/constants.js';
 import { buildRaritySlots, classifyVideos, classifyPersons, drawOne } from '../js/classifier.js';
 import {
   createEmptySave,
-  loadSave,
-  persistSave,
+  loadEncryptedSave,
+  persistEncryptedSave,
+  clearEncryptedSave,
+  purgeLegacyPlaintextStorage,
   loadDevicePrefs,
-  saveDevicePrefs,
-  getSavedInstanceSummaries,
-  encodeTransferCode,
-  decodeTransferCode
+  saveDevicePrefs
 } from '../js/storage.js';
 import {
   normalizeHost,
@@ -23,15 +22,6 @@ import {
   fetchInstanceCatalog,
   ProtectedMediaLoader
 } from '../js/peertubeApi.js';
-import {
-  buildCatalogSnapshot,
-  encryptCatalogSnapshot,
-  decryptCatalogSnapshot,
-  applyCatalogSnapshot,
-  saveEncryptedCatalog,
-  loadEncryptedCatalog,
-  clearEncryptedCatalog
-} from '../js/catalogCrypto.js';
 
 function makeSampleVideos(count = 40) {
   return Array.from({ length: count }, (_, i) => ({
@@ -64,9 +54,14 @@ function makeSamplePersons(count = 30) {
 function makeMemoryStorage() {
   const map = new Map();
   return {
+    get length() {
+      return map.size;
+    },
+    key: (i) => Array.from(map.keys())[i] ?? null,
     getItem: (k) => (map.has(k) ? map.get(k) : null),
     setItem: (k, v) => map.set(k, String(v)),
-    removeItem: (k) => map.delete(k)
+    removeItem: (k) => map.delete(k),
+    entries: () => Array.from(map.entries())
   };
 }
 
@@ -126,40 +121,91 @@ test('drawOne enforces onlyNew and minRarity guarantees', () => {
   }
 });
 
-test('device storage persists per-instance play data, preferences, and summaries', async () => {
+test('login-bound AES-256-GCM vault encrypts all play data, blocks unauthenticated reads, detects tampering, and scrubs legacy plaintext', async () => {
   const store = makeMemoryStorage();
+  const aliceProfile = {
+    username: 'alice',
+    userId: '101',
+    email: 'alice@tube.example',
+    createdAt: '2024-01-01T00:00:00Z',
+    accountId: '202',
+    keyMaterial: 'tube.example|101|alice|alice@tube.example|2024-01-01T00:00:00Z|202'
+  };
+  const bobProfile = {
+    username: 'bob',
+    userId: '101', // Even with same userId, different email/createdAt cannot decrypt!
+    email: 'bob@tube.example',
+    createdAt: '2024-02-02T00:00:00Z',
+    accountId: '203',
+    keyMaterial: 'tube.example|101|bob|bob@tube.example|2024-02-02T00:00:00Z|203'
+  };
+
   const save = createEmptySave();
   save.points = 420;
   save.totalPulls = 15;
   save.unlockedMulti = true;
-  save.ownedVideos = { 'vid-1': 3, 'vid-2': 1 };
-  save.showcase = [{ type: 'video', id: 'vid-1' }];
+  save.ownedVideos = { 'secret-internal-vid': 3 };
+  save.history = [{ type: 'video', id: 'secret-internal-vid', title: 'Login-Only Secret Video', rarity: 'UR', time: '12:00' }];
 
-  const savedAt = persistSave('tube.example', save, { name: 'MyTube', logoUrl: 'https://tube.example/logo.png' }, store);
+  const savedAt = await persistEncryptedSave('tube.example', aliceProfile, save, store);
   assert.ok(savedAt);
 
-  const loaded = loadSave('tube.example', store);
+  // Verify ZERO plaintext leaks in storage keys or values
+  const entries = store.entries();
+  assert.equal(entries.length, 1);
+  const [vaultKey, vaultVal] = entries[0];
+  assert.ok(vaultKey.startsWith('ptg_vault_v1_'));
+  assert.equal(vaultKey.includes('tube.example'), false);
+  assert.equal(vaultKey.includes('alice'), false);
+  assert.ok(vaultVal.startsWith('PTGV1.'));
+  assert.equal(vaultVal.includes('Login-Only Secret Video'), false);
+  assert.equal(vaultVal.includes('secret-internal-vid'), false);
+  assert.equal(vaultVal.includes('420'), false);
+
+  // Legitimate authenticated user can decrypt
+  const { save: loaded, tampered } = await loadEncryptedSave('tube.example', aliceProfile, store);
+  assert.equal(tampered, false);
   assert.equal(loaded.points, 420);
   assert.equal(loaded.totalPulls, 15);
+  assert.equal(loaded.ownedVideos['secret-internal-vid'], 3);
   assert.equal(loaded.lastSavedAt, savedAt);
 
-  const summaries = getSavedInstanceSummaries(store);
-  assert.equal(summaries.length, 1);
-  assert.equal(summaries[0].name, 'MyTube');
-  assert.equal(summaries[0].ownedVideosCount, 2);
+  // Different / unauthenticated profile CANNOT decrypt and triggers tamper rejection
+  const wrongUserStore = makeMemoryStorage();
+  wrongUserStore.setItem(vaultKey, vaultVal);
+  const wrongRes = await loadEncryptedSave('tube.example', bobProfile, wrongUserStore);
+  assert.equal(wrongRes.tampered, true);
+  assert.equal(wrongRes.save.points, 0);
 
-  saveDevicePrefs({ lastHost: 'tube.example', lastUsername: 'alice', animModeIdx: 1, lastMode: 'person' }, store);
+  // 1-char tampering in ciphertext is immediately detected and wiped
+  const tamperedChar = vaultVal.endsWith('A') ? 'B' : 'A';
+  store.setItem(vaultKey, vaultVal.slice(0, -1) + tamperedChar);
+  const tamperRes = await loadEncryptedSave('tube.example', aliceProfile, store);
+  assert.equal(tamperRes.tampered, true);
+  assert.equal(tamperRes.save.points, 0);
+  assert.equal(store.getItem(vaultKey), null);
+
+  // Legacy plaintext storage keys are completely purged
+  store.setItem('ptg_save_tube.example', '{"points":999999}');
+  store.setItem('ptg3_data_tube.example', '{"points":999999}');
+  store.setItem('ptg_instance_index_v1', '{}');
+  store.setItem('ptg_enc_catalog_v1_tube.example', 'PTGC1-abc');
+  purgeLegacyPlaintextStorage(store);
+  assert.equal(store.getItem('ptg_save_tube.example'), null);
+  assert.equal(store.getItem('ptg3_data_tube.example'), null);
+  assert.equal(store.getItem('ptg_instance_index_v1'), null);
+  assert.equal(store.getItem('ptg_enc_catalog_v1_tube.example'), null);
+
+  // Device prefs only store non-sensitive UI settings (no username/host)
+  saveDevicePrefs({ animModeIdx: 1, lastMode: 'person', localOnly: false }, store);
   const prefs = loadDevicePrefs(store);
-  assert.equal(prefs.lastHost, 'tube.example');
-  assert.equal(prefs.lastUsername, 'alice');
   assert.equal(prefs.animModeIdx, 1);
   assert.equal(prefs.lastMode, 'person');
+  assert.equal(prefs.localOnly, false);
+  assert.equal(prefs.lastUsername, undefined);
+  assert.equal(prefs.lastHost, undefined);
 
-  // Transfer code round-trip
-  const code = await encodeTransferCode(save);
-  assert.ok(code.startsWith('PTG4Z-') || code.startsWith('PTG4-'));
-  const restored = await decodeTransferCode(code);
-  assert.equal(restored.points, 420);
+  await clearEncryptedSave('tube.example', aliceProfile, store);
 });
 
 test('fetchInstanceConfig extracts official instance name and ordered logo candidates', async () => {
@@ -321,44 +367,6 @@ test('mandatory authentication enforcement, OAuth 2FA detection, and multi-sourc
   assert.ok(videos.some((v) => v.id === 'int-1' && v.privacy === 4));
   assert.equal(videos.some((v) => ['unlisted-1', 'priv-1', 'pass-1', 'remote-1'].includes(v.id)), false);
   assert.equal(persons.length, 2);
-});
-
-test('catalogCrypto encrypts/decrypts per-instance rank snapshots with AES-256-GCM and rejects cross-host codes', async () => {
-  const { videos, tierRanges } = classifyVideos(makeSampleVideos(20));
-  const persons = classifyPersons(makeSamplePersons(15));
-  const snap = buildCatalogSnapshot('tube.example', videos, persons, tierRanges);
-
-  const code = await encryptCatalogSnapshot('tube.example', snap);
-  assert.ok(code.startsWith('PTGC1-'));
-
-  // Round-trip on same host
-  const decoded = await decryptCatalogSnapshot('tube.example', code);
-  assert.equal(decoded.host, 'tube.example');
-  assert.deepEqual(decoded.videos['vid-1'], [videos[0].no, videos[0].rarity, videos[0].pack]);
-
-  // Cross-host decryption must fail
-  await assert.rejects(() => decryptCatalogSnapshot('other.example', code), /用ではないか、破損しています/);
-
-  // Tampered code must fail
-  const tampered = code.slice(0, -4) + 'AAAA';
-  await assert.rejects(() => decryptCatalogSnapshot('tube.example', tampered));
-
-  // applyCatalogSnapshot locks no / rarity / pack identically even if live stats changed
-  const driftedVideos = videos.map((v) => ({ ...v, no: 999, rarity: 'N', pack: 't0' }));
-  const driftedPersons = persons.map((p) => ({ ...p, no: 999, rarity: 'N', pack: 'rookie' }));
-  const applied = applyCatalogSnapshot(driftedVideos, driftedPersons, {}, decoded);
-  assert.equal(applied.applied, true);
-  assert.equal(applied.videos[0].id, videos[0].id);
-  assert.equal(applied.videos[0].rarity, videos[0].rarity);
-  assert.equal(applied.videos[0].no, videos[0].no);
-  assert.equal(applied.persons[0].rarity, persons[0].rarity);
-
-  // Storage helpers
-  const store = makeMemoryStorage();
-  saveEncryptedCatalog('tube.example', code, store);
-  assert.equal(loadEncryptedCatalog('tube.example', store), code);
-  clearEncryptedCatalog('tube.example', store);
-  assert.equal(loadEncryptedCatalog('tube.example', store), null);
 });
 
 test('extractVideoThumbCandidates supports PeerTube v7-v9 thumbnails[], thumbnailPath, previewPath, and origin host', () => {

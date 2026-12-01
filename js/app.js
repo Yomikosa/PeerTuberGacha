@@ -24,23 +24,12 @@ import {
   ProtectedMediaLoader
 } from './peertubeApi.js';
 import {
-  buildCatalogSnapshot,
-  encryptCatalogSnapshot,
-  decryptCatalogSnapshot,
-  applyCatalogSnapshot,
-  saveEncryptedCatalog,
-  loadEncryptedCatalog,
-  clearEncryptedCatalog
-} from './catalogCrypto.js';
-import {
   createEmptySave,
-  loadSave,
-  persistSave,
+  loadEncryptedSave,
+  persistEncryptedSave,
+  purgeLegacyPlaintextStorage,
   loadDevicePrefs,
-  saveDevicePrefs,
-  getSavedInstanceSummaries,
-  encodeTransferCode,
-  decodeTransferCode
+  saveDevicePrefs
 } from './storage.js';
 import { sfx } from './sfx.js';
 import {
@@ -53,7 +42,7 @@ import {
   getModeContext,
   getPackPool,
   updateSoundIcon,
-  renderGateSavedInstances,
+  wipeAuthenticatedDom,
   renderAllUI,
   renderCollection,
   renderAchievements,
@@ -69,12 +58,14 @@ import {
 } from './ui.js';
 
 const mediaLoader = new ProtectedMediaLoader();
+let saveQueue = Promise.resolve();
 
 const state = {
   mediaLoader,
   host: '',
   instanceInfo: null,
   authToken: null, // メモリ上のみ（localStorageには一切保存しない）
+  authProfile: null, // /api/v1/users/me から取得した認証済みプロフィール（メモリ上のみ）
   authUser: null,
   gateAuthTab: 'password',
   modalAuthTab: 'password',
@@ -107,22 +98,25 @@ const state = {
 };
 
 function saveCurrentProgress() {
-  if (!state.host) return;
-  persistSave(state.host, state.save, state.instanceInfo);
+  if (!state.host || !state.authProfile) return Promise.resolve();
+  const host = state.host;
+  const profile = state.authProfile;
+  const snapshot = JSON.parse(JSON.stringify(state.save));
+  saveQueue = saveQueue
+    .then(() => persistEncryptedSave(host, profile, snapshot))
+    .then((savedAt) => {
+      if (savedAt && state.host === host) {
+        state.save.lastSavedAt = savedAt;
+      }
+    })
+    .catch(() => {});
+  return saveQueue;
 }
 
 function showLoginGate() {
   document.getElementById('app').classList.add('hidden');
   document.getElementById('login-gate').classList.remove('hidden');
-  renderGateSavedInstances(getSavedInstanceSummaries());
   const prefs = loadDevicePrefs();
-  const hostInput = document.getElementById('gate-host');
-  if (prefs.lastHost && !hostInput.value) {
-    hostInput.value = prefs.lastHost;
-  }
-  if (prefs.lastUsername && !document.getElementById('gate-auth-user').value) {
-    document.getElementById('gate-auth-user').value = prefs.lastUsername;
-  }
   document.getElementById('gate-local-only').checked = prefs.localOnly;
 }
 
@@ -131,9 +125,12 @@ function showAppShell() {
   document.getElementById('app').classList.remove('hidden');
 }
 
-function logoutToGate() {
-  if (state.host) saveCurrentProgress();
+async function logoutToGate() {
+  if (state.host && state.authProfile) {
+    await saveCurrentProgress();
+  }
   state.authToken = null;
+  state.authProfile = null;
   state.authUser = null;
   state.host = '';
   state.instanceInfo = null;
@@ -141,16 +138,25 @@ function logoutToGate() {
   state.rawPersons = [];
   state.videos = [];
   state.persons = [];
+  state.save = createEmptySave();
   state.lastReveal = null;
+  state.detailItem = null;
   mediaLoader.revokeAll();
+  wipeAuthenticatedDom();
 
   closeModal('instance-modal');
   closeModal('settings-modal');
+  closeModal('detail-modal');
+  closeModal('point-modal');
+  closeModal('history-modal');
+  closeModal('search-modal');
   closeModal('gacha-overlay');
+  document.getElementById('gate-auth-user').value = '';
   document.getElementById('gate-auth-pass').value = '';
   document.getElementById('gate-auth-otp').value = '';
   document.getElementById('gate-auth-otp').classList.add('hidden');
   document.getElementById('gate-auth-token').value = '';
+  document.getElementById('input-auth-user').value = '';
   document.getElementById('input-auth-pass').value = '';
   document.getElementById('input-auth-otp').value = '';
   document.getElementById('input-auth-otp').classList.add('hidden');
@@ -160,7 +166,7 @@ function logoutToGate() {
 
   document.title = 'PeerTubeガチャ｜接続して遊ぶ無料カードガチャ';
   showLoginGate();
-  showToast('ログアウトしました（プレイデータは端末に保存されています）');
+  showToast('ログアウトしました（認証済みキャッシュを消去しました）');
 }
 
 function openConfirm(title, msg, onOk) {
@@ -208,65 +214,42 @@ function switchMode(nextMode, swipeDirection = null) {
   }
 }
 
-async function applyConnectedInstance({ host, instanceInfo, token, username, localOnly, rawVideos, rawPersons }) {
+async function applyConnectedInstance({ host, instanceInfo, token, authProfile, localOnly, rawVideos, rawPersons }) {
   if (state.host && state.host !== host) {
     mediaLoader.revokeAll();
   }
   state.host = host;
   state.instanceInfo = instanceInfo;
   state.authToken = token;
-  state.authUser = username;
+  state.authProfile = authProfile;
+  state.authUser = authProfile.username;
   state.localOnly = localOnly;
   state.rawVideos = rawVideos;
   state.rawPersons = rawPersons;
 
   const classifiedVideos = classifyVideos(rawVideos);
-  let videos = classifiedVideos.videos;
-  let tierRanges = classifiedVideos.tierRanges;
-  let persons = classifyPersons(rawPersons);
+  state.videos = classifiedVideos.videos;
+  state.tierRanges = classifiedVideos.tierRanges;
+  state.persons = classifyPersons(rawPersons);
 
-  // バックグラウンドでインスタンス共通の暗号化ランク表を自動保持・適用
-  const savedCode = loadEncryptedCatalog(host);
-  if (savedCode) {
-    try {
-      const snap = await decryptCatalogSnapshot(host, savedCode);
-      const applied = applyCatalogSnapshot(videos, persons, tierRanges, snap);
-      videos = applied.videos;
-      persons = applied.persons;
-      tierRanges = applied.tierRanges;
-    } catch {
-      clearEncryptedCatalog(host);
-    }
-  } else {
-    try {
-      const snap = buildCatalogSnapshot(host, videos, persons, tierRanges);
-      const freshCode = await encryptCatalogSnapshot(host, snap);
-      saveEncryptedCatalog(host, freshCode);
-    } catch {
-      // Non-fatal
-    }
-  }
-
-  state.videos = videos;
-  state.tierRanges = tierRanges;
-  state.persons = persons;
-  state.save = loadSave(host);
+  const { save, tampered } = await loadEncryptedSave(host, authProfile);
+  state.save = save;
   state.selectedVideoPack = 'all';
   state.selectedPersonPack = 'all';
   state.colPack = 'ALL';
   state.colPage = 1;
 
-  saveCurrentProgress();
-  saveDevicePrefs({
-    lastHost: host,
-    lastUsername: username && username !== 'ユーザー' ? username : loadDevicePrefs().lastUsername,
-    localOnly
-  });
+  await saveCurrentProgress();
+  saveDevicePrefs({ localOnly });
 
   document.getElementById('input-instance-host').value = host;
   document.getElementById('input-local-only').checked = localOnly;
   showAppShell();
   renderAllUI(state);
+
+  if (tampered) {
+    showToast('保存データの改ざんまたは破損を検出したため、記録を初期化しました');
+  }
 }
 
 /**
@@ -300,11 +283,11 @@ async function authenticateAndConnect({
 
   try {
     let token = null;
-    let verifiedUser = null;
+    let authProfile = null;
 
-    if (reuseCurrentAuth && state.host === host && state.authToken) {
+    if (reuseCurrentAuth && state.host === host && state.authToken && state.authProfile) {
       token = state.authToken;
-      verifiedUser = state.authUser;
+      authProfile = state.authProfile;
     } else if (authTab === 'password') {
       const u = String(username || '').trim();
       const p = String(password || '');
@@ -320,7 +303,8 @@ async function authenticateAndConnect({
           otpInputEl.value = '';
           otpInputEl.classList.add('hidden');
         }
-        verifiedUser = await verifyTokenAndFetchUser(host, token).catch(() => u);
+        setBannerStatus(statusElId, 'loading', `${host} でアカウント認証と暗号鍵を検証中...`);
+        authProfile = await verifyTokenAndFetchUser(host, token);
       } catch (authErr) {
         if (authErr.needsOtp && otpInputEl) {
           otpInputEl.classList.remove('hidden');
@@ -336,7 +320,7 @@ async function authenticateAndConnect({
         return false;
       }
       setBannerStatus(statusElId, 'loading', `${host} でアクセストークンを確認中...`);
-      verifiedUser = await verifyTokenAndFetchUser(host, cleanToken);
+      authProfile = await verifyTokenAndFetchUser(host, cleanToken);
       token = cleanToken;
     }
 
@@ -354,7 +338,7 @@ async function authenticateAndConnect({
       host,
       instanceInfo,
       token,
-      username: verifiedUser,
+      authProfile,
       localOnly,
       rawVideos: videos,
       rawPersons: persons
@@ -743,7 +727,6 @@ function initEvents() {
     'point-modal',
     'history-modal',
     'search-modal',
-    'transfer-modal',
     'instance-modal'
   ];
 
@@ -1040,11 +1023,7 @@ function initEvents() {
     renderCollection(state);
   });
 
-  // 14. 履歴・検索・設定モーダル（記録の引き継ぎ / 接続設定・切替 / 記録をリセット）
-  const openTransfer = () => {
-    document.getElementById('transfer-input').value = '';
-    openModal('transfer-modal');
-  };
+  // 14. 履歴・検索・設定モーダル（接続設定・切替 / 記録をリセット）
   const openInstanceModal = () => {
     setBannerStatus('instance-status', '', '');
     openModal('instance-modal');
@@ -1063,10 +1042,6 @@ function initEvents() {
 
   document.getElementById('footer-btn-settings').addEventListener('click', () => openModal('settings-modal'));
   document.getElementById('btn-close-settings').addEventListener('click', () => closeModal('settings-modal'));
-  document.getElementById('btn-settings-transfer').addEventListener('click', () => {
-    closeModal('settings-modal');
-    openTransfer();
-  });
   document.getElementById('btn-settings-instance').addEventListener('click', () => {
     closeModal('settings-modal');
     openInstanceModal();
@@ -1074,34 +1049,6 @@ function initEvents() {
   document.getElementById('btn-settings-reset').addEventListener('click', () => {
     closeModal('settings-modal');
     promptResetSave();
-  });
-
-  document.getElementById('btn-close-transfer').addEventListener('click', () => closeModal('transfer-modal'));
-  document.getElementById('btn-copy-transfer').addEventListener('click', async () => {
-    try {
-      const code = await encodeTransferCode(state.save);
-      await copyToClipboard(code);
-      showToast('引き継ぎコードをコピーしました！');
-    } catch {
-      showToast('コードの発行に失敗しました');
-    }
-  });
-  document.getElementById('btn-import-transfer').addEventListener('click', async () => {
-    const raw = document.getElementById('transfer-input').value.trim();
-    if (!raw) {
-      showToast('引き継ぎコードを入力してください');
-      return;
-    }
-    try {
-      const decoded = await decodeTransferCode(raw);
-      state.save = decoded;
-      saveCurrentProgress();
-      renderAllUI(state);
-      closeModal('transfer-modal');
-      showToast('記録を復元しました！');
-    } catch (err) {
-      showToast(err.message || 'コードの形式が正しくありません');
-    }
   });
 
   // 15. インスタンス設定・切替・ログアウトモーダル
@@ -1161,7 +1108,9 @@ function initEvents() {
     });
   });
 
-  document.getElementById('btn-logout-auth').addEventListener('click', logoutToGate);
+  document.getElementById('btn-logout-auth').addEventListener('click', () => {
+    logoutToGate();
+  });
 
   // 16. 確認モーダル
   document.getElementById('btn-confirm-cancel').addEventListener('click', () => closeModal('confirm-modal'));
@@ -1171,15 +1120,11 @@ function initEvents() {
     closeModal('confirm-modal');
     if (cb) cb();
   });
-
-  // 17. ページ離脱時にも端末データを確実に保存
-  window.addEventListener('beforeunload', () => {
-    if (state.host) saveCurrentProgress();
-  });
 }
 
-// 起動：端末設定を復元し、必須ログインゲートから開始
+// 起動：旧平文ストレージを完全消去し、必須ログインゲートから開始
 window.addEventListener('DOMContentLoaded', () => {
+  purgeLegacyPlaintextStorage();
   const prefs = loadDevicePrefs();
   state.animModeIdx = Math.min(Math.max(0, prefs.animModeIdx || 0), ANIM_MODES.length - 1);
   state.mode = prefs.lastMode || 'video';

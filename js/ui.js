@@ -188,42 +188,36 @@ export function updateSoundIcon(enabled) {
 }
 
 /**
- * ログインゲートに端末保存済みのインスタンス記録一覧を表示
+ * ログアウト時にDOM内に残っている認証済みデータ（カード・画像・履歴・検索結果等）を完全消去
  */
-export function renderGateSavedInstances(summaries) {
-  const wrap = document.getElementById('gate-saved-wrap');
-  const list = document.getElementById('gate-saved-list');
-  if (!wrap || !list) return;
+export function wipeAuthenticatedDom() {
+  lastWallKey = '';
+  const clearHtmlIds = [
+    'card-wall-backdrop',
+    'pack-pills',
+    'col-pack-pills',
+    'collection-sections',
+    'achievements-list',
+    'single-card-slot',
+    'multi-card-grid',
+    'detail-card-slot',
+    'nomination-list',
+    'history-list',
+    'who-search-results'
+  ];
+  clearHtmlIds.forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = '';
+  });
 
-  if (!summaries || !summaries.length) {
-    wrap.classList.add('hidden');
-    list.innerHTML = '';
-    return;
-  }
-
-  wrap.classList.remove('hidden');
-  list.innerHTML = summaries
-    .slice(0, 4)
-    .map((s) => {
-      const fallbackSvg = makeInstanceLogoSvg(s.name || s.host);
-      const logoSrc = s.logoUrl || fallbackSvg;
-      return `
-        <button type="button" data-gate-preset="${esc(s.host)}" class="saved-inst-btn">
-          <div class="saved-inst-left">
-            <img src="${esc(logoSrc)}" referrerpolicy="no-referrer" data-orig-src="${esc(logoSrc)}" data-protected-media="logo" data-media-title="${esc(s.name || s.host)}" alt="" class="saved-inst-logo" />
-            <div style="min-width:0;">
-              <div class="list-row-title truncate">${esc(s.name || s.host)}ガチャ</div>
-              <div class="list-row-sub truncate">${esc(s.host)}</div>
-            </div>
-          </div>
-          <div style="text-align:right;flex-shrink:0;">
-            <div class="list-row-title tabular" style="color:var(--accent-red);">${(s.points || 0).toLocaleString('ja-JP')}pt</div>
-            <div class="list-row-sub tabular">${s.totalPulls || 0}回・動画${s.ownedVideosCount || 0} / 人物${s.ownedPersonsCount || 0}</div>
-          </div>
-        </button>
-      `;
-    })
-    .join('');
+  ['header-instance-logo', 'pack-instance-logo', 'overlay-pack-logo'].forEach((id) => {
+    const img = document.getElementById(id);
+    if (img) {
+      img.removeAttribute('src');
+      img.dataset.candidates = '[]';
+      img.dataset.origSrc = '';
+    }
+  });
 }
 
 function formatSavedTime(iso) {

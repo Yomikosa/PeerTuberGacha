@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https: data: blob:; connect-src 'self' https:; object-src 'none'; base-uri 'self';" />
   <title>PeerTubeガチャ｜接続して遊ぶ無料カードガチャ</title>
   <meta name="description" content="任意のPeerTubeインスタンスにログイン接続して、実在の動画やチャンネルをトレーディングカードとして集める無料ブラウザガチャWebアプリ。PC・モバイル両対応。" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -30,18 +31,9 @@
 
         <ul class="gate-feature-list">
           <li><span>●</span><span><strong>全員共通のインスタンス結果</strong>：限定公開・非公開動画は除外し、誰がログインしても同じランク・図鑑Noで遊べます</span></li>
+          <li><span>●</span><span><strong>ログイン連動 AES-256-GCM 暗号化</strong>：端末内のプレイデータは認証アカウント固有鍵で暗号化＆改ざん検知し、未ログイン状態では一切閲覧できません</span></li>
           <li><span>●</span><span><strong>スワイプ切替の2モード</strong>：パックを左右にスワイプして動画ガチャ・人物ガチャを切り替え可能</span></li>
-          <li><span>●</span><span><strong>端末にプレイデータを自動保存</strong>：パスワードやトークンは保存せず、プレイ記録のみブラウザに保存</span></li>
         </ul>
-
-        <!-- Device Saved Instances -->
-        <div id="gate-saved-wrap" class="gate-saved-wrap hidden">
-          <div class="gate-saved-head">
-            <span>この端末に保存済みの記録</span>
-            <span style="font-size:10px;color:var(--text-tertiary);">クリックでURL入力</span>
-          </div>
-          <div id="gate-saved-list" class="gate-saved-list"></div>
-        </div>
       </div>
 
       <form id="gate-form" class="gate-card" novalidate>
@@ -521,14 +513,6 @@
       </div>
       <div class="modal-body">
         <div class="settings-list">
-          <button id="btn-settings-transfer" type="button" class="settings-item-btn">
-            <div>
-              <div class="settings-item-title">記録の引き継ぎ</div>
-              <div class="settings-item-sub">引き継ぎコードの発行・復元</div>
-            </div>
-            <span style="color:var(--text-tertiary);">›</span>
-          </button>
-
           <button id="btn-settings-instance" type="button" class="settings-item-btn">
             <div>
               <div class="settings-item-title">接続設定・切替</div>
@@ -644,29 +628,6 @@
       <div class="modal-body">
         <input id="who-search-input" type="search" class="input-field input-subtle" placeholder="動画タイトルやチャンネル名を入力..." />
         <div id="who-search-results" style="display:flex;flex-direction:column;gap:6px;"></div>
-      </div>
-    </div>
-  </div>
-
-  <!-- =========================================================================
-       TRANSFER MODAL
-  ========================================================================= -->
-  <div id="transfer-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="記録の引き継ぎ">
-    <div class="modal-card">
-      <div class="modal-head">
-        <h3>記録の引き継ぎ</h3>
-        <button id="btn-close-transfer" type="button" class="btn-close" aria-label="閉じる">✕</button>
-      </div>
-      <div class="modal-body">
-        <div style="display:flex;flex-direction:column;gap:8px;">
-          <div style="font-size:12px;font-weight:800;">1. 引き継ぎコードをコピー</div>
-          <button id="btn-copy-transfer" type="button" class="btn btn-dark btn-full">圧縮引き継ぎコードを発行・コピー</button>
-        </div>
-        <div style="display:flex;flex-direction:column;gap:8px;padding-top:10px;border-top:1px solid var(--border-hairline);">
-          <div style="font-size:12px;font-weight:800;">2. コードを入力して復元</div>
-          <textarea id="transfer-input" rows="3" class="textarea-mono" placeholder="PTG4Z-... または PTG3-..."></textarea>
-          <button id="btn-import-transfer" type="button" class="btn btn-red btn-full">このコードで復元する</button>
-        </div>
       </div>
     </div>
   </div>
