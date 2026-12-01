@@ -1,0 +1,942 @@
+/**
+ * PeerTuberガチャ - アプリケーション状態管理・必須ログインゲート・イベント統合
+ */
+
+import {
+  RARITY_ORDER,
+  RARITY_META,
+  PROMO_ELIGIBLE_RARITIES,
+  PROMO_TRIGGER_RATE,
+  PACK_UNLOCK_COST,
+  MULTI_UNLOCK_COST,
+  POINT_PULL_COSTS,
+  ANIM_MODES,
+  ACHIEVEMENTS
+} from './constants.js';
+import { classifyVideos, classifyPersons, drawOne, formatCompactViews, formatCompactNum } from './classifier.js';
+import {
+  normalizeHost,
+  isValidHost,
+  fetchInstanceConfig,
+  performOAuthLogin,
+  verifyTokenAndFetchUser,
+  fetchInstanceCatalog,
+  ProtectedMediaLoader
+} from './peertubeApi.js';
+import {
+  createEmptySave,
+  loadSave,
+  persistSave,
+  loadDevicePrefs,
+  saveDevicePrefs,
+  getSavedInstanceSummaries,
+  encodeTransferCode,
+  decodeTransferCode
+} from './storage.js';
+import { sfx } from './sfx.js';
+import {
+  showToast,
+  copyToClipboard,
+  openModal,
+  closeModal,
+  setBannerStatus,
+  getModeContext,
+  getPackPool,
+  renderGateSavedInstances,
+  renderAllUI,
+  renderCollection,
+  playGachaTheater,
+  openDetailModal,
+  updateDetailActionButtons,
+  renderNominationList,
+  renderShowcaseModal,
+  renderHistoryModal,
+  renderWhoSearchResults,
+  buildFallbackForImg
+} from './ui.js';
+
+const mediaLoader = new ProtectedMediaLoader();
+
+const state = {
+  host: '',
+  instanceInfo: null, // { host, name, shortDescription, logoUrl, logoCandidates }
+  authToken: null, // メモリ上のみ（localStorageには一切保存しない）
+  authUser: null,
+  gateAuthTab: 'password',
+  modalAuthTab: 'password',
+  localOnly: true,
+  mode: 'video', // 'video' | 'person'
+  videos: [],
+  persons: [],
+  tierRanges: {},
+  selectedVideoPack: 'all',
+  selectedPersonPack: 'all',
+  animModeIdx: 0,
+  isAnimating: false,
+  isConnecting: false,
+  save: createEmptySave(),
+  colOwn: 'all',
+  colFavOnly: false,
+  colRarity: 'ALL',
+  colPack: 'ALL',
+  colPrivacy: 'ALL',
+  colSort: 'rank',
+  colSearch: '',
+  detailItem: null,
+  confirmCb: null
+};
+
+function saveCurrentProgress() {
+  if (!state.host) return;
+  persistSave(state.host, state.save, state.instanceInfo);
+}
+
+function showLoginGate() {
+  document.getElementById('app').classList.add('hidden');
+  document.getElementById('login-gate').classList.remove('hidden');
+  renderGateSavedInstances(getSavedInstanceSummaries());
+  const prefs = loadDevicePrefs();
+  if (prefs.lastHost && !document.getElementById('gate-host').value) {
+    document.getElementById('gate-host').value = prefs.lastHost;
+  }
+  if (prefs.lastUsername && !document.getElementById('gate-auth-user').value) {
+    document.getElementById('gate-auth-user').value = prefs.lastUsername;
+  }
+  document.getElementById('gate-local-only').checked = prefs.localOnly;
+}
+
+function showAppShell() {
+  document.getElementById('login-gate').classList.add('hidden');
+  document.getElementById('app').classList.remove('hidden');
+}
+
+function logoutToGate() {
+  if (state.host) saveCurrentProgress();
+  state.authToken = null;
+  state.authUser = null;
+  state.host = '';
+  state.instanceInfo = null;
+  state.videos = [];
+  state.persons = [];
+  mediaLoader.revokeAll();
+
+  closeModal('instance-modal');
+  closeModal('gacha-overlay');
+  document.getElementById('gate-auth-pass').value = '';
+  document.getElementById('gate-auth-otp').value = '';
+  document.getElementById('gate-auth-otp').classList.add('hidden');
+  document.getElementById('gate-auth-token').value = '';
+  document.getElementById('input-auth-pass').value = '';
+  document.getElementById('input-auth-otp').value = '';
+  document.getElementById('input-auth-otp').classList.add('hidden');
+  document.getElementById('input-auth-token').value = '';
+  setBannerStatus('gate-status', '', '');
+  setBannerStatus('instance-status', '', '');
+
+  document.title = 'PeerTubeガチャ｜接続して遊ぶ無料カードガチャ';
+  showLoginGate();
+  showToast('ログアウトしました（プレイデータは端末に保存されています）');
+}
+
+function openConfirm(title, msg, onOk) {
+  document.getElementById('confirm-title').textContent = title;
+  document.getElementById('confirm-msg').textContent = msg;
+  state.confirmCb = onOk;
+  openModal('confirm-modal');
+}
+
+function checkAchievements() {
+  const newly = [];
+  const today = new Date().toLocaleDateString('ja-JP');
+  for (const a of ACHIEVEMENTS) {
+    if (state.save.achievements[a.id]) continue;
+    if (a.prog(state.save, state.videos, state.persons) >= a.max) {
+      state.save.achievements[a.id] = today;
+      state.save.points += a.reward;
+      newly.push(a);
+    }
+  }
+  if (newly.length) {
+    saveCurrentProgress();
+    sfx.playUnlock();
+    const extra = newly.length > 1 ? ` ほか${newly.length - 1}件` : '';
+    showToast(`🏆 実績解除「${newly[0].title}」 +${newly[0].reward}pt${extra}`);
+  }
+}
+
+function applyConnectedInstance({ host, instanceInfo, token, username, localOnly, rawVideos, rawPersons }) {
+  if (state.host && state.host !== host) {
+    mediaLoader.revokeAll();
+  }
+  state.host = host;
+  state.instanceInfo = instanceInfo;
+  state.authToken = token;
+  state.authUser = username;
+  state.localOnly = localOnly;
+
+  const classifiedVideos = classifyVideos(rawVideos);
+  state.videos = classifiedVideos.videos;
+  state.tierRanges = classifiedVideos.tierRanges;
+  state.persons = classifyPersons(rawPersons);
+  state.save = loadSave(host);
+  state.selectedVideoPack = 'all';
+  state.selectedPersonPack = 'all';
+
+  saveCurrentProgress();
+  saveDevicePrefs({
+    lastHost: host,
+    lastUsername: username && username !== 'ユーザー' ? username : loadDevicePrefs().lastUsername,
+    localOnly
+  });
+
+  document.getElementById('input-instance-host').value = host;
+  document.getElementById('input-local-only').checked = localOnly;
+  showAppShell();
+  renderAllUI(state);
+}
+
+/**
+ * インスタンス接続＆必須ログイン共通フロー（初回ゲート・設定モーダル両用）
+ */
+async function authenticateAndConnect({
+  rawHost,
+  localOnly,
+  authTab,
+  username,
+  password,
+  otp,
+  rawToken,
+  statusElId,
+  buttonEl,
+  otpInputEl,
+  passInputEl,
+  reuseCurrentAuth = false
+}) {
+  if (state.isConnecting) return false;
+  const host = normalizeHost(rawHost);
+  if (!isValidHost(host)) {
+    setBannerStatus(statusElId, 'error', '有効な PeerTube インスタンス URL / ドメインを入力してください（例: tilvids.com）');
+    return false;
+  }
+
+  state.isConnecting = true;
+  const origBtnText = buttonEl.textContent;
+  buttonEl.disabled = true;
+  buttonEl.textContent = '接続・ログイン中...';
+
+  try {
+    let token = null;
+    let verifiedUser = null;
+
+    if (reuseCurrentAuth && state.host === host && state.authToken) {
+      token = state.authToken;
+      verifiedUser = state.authUser;
+    } else if (authTab === 'password') {
+      const u = String(username || '').trim();
+      const p = String(password || '');
+      if (!u || !p) {
+        setBannerStatus(statusElId, 'error', 'ユーザー名（またはメールアドレス）とパスワードを入力してください。');
+        return false;
+      }
+      setBannerStatus(statusElId, 'loading', `${host} にログイン認証中...`);
+      try {
+        token = await performOAuthLogin(host, u, p, otp);
+        if (passInputEl) passInputEl.value = '';
+        if (otpInputEl) {
+          otpInputEl.value = '';
+          otpInputEl.classList.add('hidden');
+        }
+        verifiedUser = await verifyTokenAndFetchUser(host, token).catch(() => u);
+      } catch (authErr) {
+        if (authErr.needsOtp && otpInputEl) {
+          otpInputEl.classList.remove('hidden');
+          otpInputEl.focus();
+        }
+        setBannerStatus(statusElId, 'error', authErr.message);
+        return false;
+      }
+    } else {
+      const cleanToken = String(rawToken || '').trim().replace(/^Bearer\s+/i, '');
+      if (!cleanToken) {
+        setBannerStatus(statusElId, 'error', 'Bearer アクセストークンを入力してください。');
+        return false;
+      }
+      setBannerStatus(statusElId, 'loading', `${host} でアクセストークンを確認中...`);
+      verifiedUser = await verifyTokenAndFetchUser(host, cleanToken);
+      token = cleanToken;
+    }
+
+    setBannerStatus(statusElId, 'loading', `${host} のインスタンス情報（ロゴ・名称）を取得中...`);
+    const instanceInfo = await fetchInstanceConfig(host, token);
+
+    const { videos, persons } = await fetchInstanceCatalog({
+      host,
+      localOnly,
+      token,
+      onProgress: (msg) => setBannerStatus(statusElId, 'loading', msg)
+    });
+
+    applyConnectedInstance({
+      host,
+      instanceInfo,
+      token,
+      username: verifiedUser,
+      localOnly,
+      rawVideos: videos,
+      rawPersons: persons
+    });
+
+    const restrictedCnt = videos.filter((v) => v.privacy > 1).length;
+    setBannerStatus(
+      statusElId,
+      'success',
+      `${instanceInfo.name} に接続完了！ 動画 ${videos.length}本（限定・非公開 ${restrictedCnt}本）／ 人物 ${persons.length}人`
+    );
+    showToast(`${instanceInfo.name}ガチャに接続！（動画${videos.length}本・人物${persons.length}人）`);
+    return true;
+  } catch (err) {
+    setBannerStatus(statusElId, 'error', err.message || '接続に失敗しました');
+    return false;
+  } finally {
+    state.isConnecting = false;
+    buttonEl.disabled = false;
+    buttonEl.textContent = origBtnText;
+  }
+}
+
+async function runGacha(count, opts = {}) {
+  const ctx = getModeContext(state);
+  if (state.isAnimating || !ctx.list.length) {
+    if (!ctx.list.length) showToast('このモードに排出可能なカードがありません');
+    return;
+  }
+
+  sfx.init();
+  state.isAnimating = true;
+
+  try {
+    const mode = state.mode;
+    const rawPool = opts.useAll ? ctx.list : getPackPool(state, ctx.selectedPackId, mode);
+    const pool = rawPool.length ? rawPool : ctx.list;
+    const ownedMap = ctx.ownedMap;
+
+    const results = [];
+    let totalPts = 0;
+    let bestIdx = RARITY_ORDER.length - 1;
+
+    for (let i = 0; i < count; i++) {
+      const item = drawOne(pool, ownedMap, opts);
+      if (!item) continue;
+      const prev = ownedMap[item.id] || 0;
+      const isNew = prev === 0;
+      ownedMap[item.id] = prev + 1;
+      state.save.totalPulls += 1;
+
+      const pt = isNew ? RARITY_META[item.rarity].ptNew : RARITY_META[item.rarity].ptDup;
+      totalPts += pt;
+      state.save.points += pt;
+
+      const rIdx = RARITY_ORDER.indexOf(item.rarity);
+      if (rIdx >= 0 && rIdx < bestIdx) bestIdx = rIdx;
+
+      results.push({ type: mode, item, isNew, pt });
+      state.save.history.unshift({
+        type: mode,
+        id: item.id,
+        title: mode === 'video' ? item.title : item.name,
+        rarity: item.rarity,
+        time: new Date().toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })
+      });
+    }
+
+    if (state.save.history.length > 100) {
+      state.save.history = state.save.history.slice(0, 100);
+    }
+
+    const bestRarity = RARITY_ORDER[bestIdx];
+    const animMode = ANIM_MODES[state.animModeIdx].id;
+    const triggerPromo =
+      animMode !== 'skip' &&
+      PROMO_ELIGIBLE_RARITIES.includes(bestRarity) &&
+      Math.random() < PROMO_TRIGGER_RATE;
+    if (triggerPromo) state.save.promoSeen = true;
+
+    checkAchievements();
+    saveCurrentProgress();
+    renderAllUI(state);
+
+    await playGachaTheater(state, { results, totalPts, bestRarity, animMode, triggerPromo });
+  } finally {
+    state.isAnimating = false;
+  }
+}
+
+function selectPack(packId) {
+  sfx.playTap();
+  if (state.mode === 'video') state.selectedVideoPack = packId;
+  else state.selectedPersonPack = packId;
+  renderAllUI(state);
+}
+
+function promptUnlockPack(packId) {
+  const ctx = getModeContext(state);
+  const pack = ctx.packDefs.find((x) => x.id === packId);
+  if (!pack) return;
+  const pool = getPackPool(state, packId);
+  if (!pool.length) {
+    showToast('このパックに該当するカードがありません');
+    return;
+  }
+  if (state.save.points < PACK_UNLOCK_COST) {
+    showToast(`ポイントが足りません（${PACK_UNLOCK_COST}pt必要）`);
+    return;
+  }
+  const sub = ctx.isVideo ? `（${state.tierRanges[packId] || ''}）` : `（${pack.sub}）`;
+  openConfirm(
+    `「${pack.name}」パックを解放`,
+    `${PACK_UNLOCK_COST}pt で「${pack.name}パック${sub}」を永久解放しますか？解放後は何度でも無料で引けます。`,
+    () => {
+      state.save.points -= PACK_UNLOCK_COST;
+      if (ctx.isVideo) {
+        if (!state.save.unlockedVideoPacks.includes(packId)) state.save.unlockedVideoPacks.push(packId);
+        state.selectedVideoPack = packId;
+      } else {
+        if (!state.save.unlockedPersonPacks.includes(packId)) state.save.unlockedPersonPacks.push(packId);
+        state.selectedPersonPack = packId;
+      }
+      sfx.playUnlock();
+      checkAchievements();
+      saveCurrentProgress();
+      renderAllUI(state);
+      showToast(`「${pack.name}」パックを解放しました！`);
+    }
+  );
+}
+
+function nominateItem(id) {
+  const ctx = getModeContext(state);
+  const item = ctx.list.find((x) => x.id === id);
+  if (!item) return;
+  const cost = RARITY_META[item.rarity].nomCost;
+  if (state.save.points < cost) {
+    showToast(`ポイントが足りません（${cost}pt必要）`);
+    return;
+  }
+  const title = ctx.isVideo ? item.title : item.name;
+  openConfirm('指名交換の確認', `${cost}pt を使って「${title} (${item.rarity})」を直接獲得しますか？`, () => {
+    state.save.points -= cost;
+    ctx.ownedMap[item.id] = (ctx.ownedMap[item.id] || 0) + 1;
+    state.save.nominationUsed = true;
+    sfx.playUnlock();
+    checkAchievements();
+    saveCurrentProgress();
+    renderAllUI(state);
+    closeModal('point-modal');
+    showToast('指名交換で獲得しました！');
+  });
+}
+
+function promptResetSave() {
+  const label = state.instanceInfo?.name || state.host;
+  openConfirm('記録をリセット', `「${label}」の端末記録（ポイント・所持カード・実績・飾り棚）をすべて初期化しますか？`, () => {
+    state.save = createEmptySave();
+    saveCurrentProgress();
+    renderAllUI(state);
+    showToast('記録をリセットしました');
+  });
+}
+
+function initEvents() {
+  // 1. 保護メディア（サムネイル／アバター／インスタンスロゴ候補）エラー捕捉
+  document.addEventListener(
+    'error',
+    (e) => {
+      const target = e.target;
+      if (target && target.tagName === 'IMG' && target.dataset.protectedMedia) {
+        mediaLoader.handleImageError(target, state.authToken, () => buildFallbackForImg(target));
+      }
+    },
+    true
+  );
+
+  // 2. マウス追従3Dホログラム傾き（PCでのカード鑑賞体験）
+  document.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch') return;
+    const card = e.target.closest('.holo-tilt-card');
+    if (!card) return;
+    const rect = card.getBoundingClientRect();
+    const px = (e.clientX - rect.left) / rect.width;
+    const py = (e.clientY - rect.top) / rect.height;
+    card.style.setProperty('--glare-x', `${Math.round(px * 100)}%`);
+    card.style.setProperty('--glare-y', `${Math.round(py * 100)}%`);
+    card.style.transform = `perspective(950px) rotateY(${(px - 0.5) * 14}deg) rotateX(${-(py - 0.5) * 14}deg)`;
+  });
+  document.addEventListener(
+    'pointerleave',
+    (e) => {
+      const card = e.target;
+      if (card && card.classList && card.classList.contains('holo-tilt-card')) {
+        card.style.transform = '';
+      }
+    },
+    true
+  );
+
+  // 3. クリック委譲
+  document.addEventListener('click', (e) => {
+    // 10連裏面カードを手動タップで即めくる
+    const flipBack = e.target.closest('.flip-face-back');
+    if (flipBack) {
+      const slot = flipBack.closest('.flip-slot');
+      if (slot && !slot.classList.contains('is-revealed')) {
+        slot.classList.add('is-revealed');
+        sfx.playCardFlip(['SSR', 'UR', 'LR'].includes(slot.dataset.flipRarity));
+      }
+      return;
+    }
+
+    // ログインゲートのクイック入力・保存済みインスタンス選択
+    const gatePreset = e.target.closest('[data-gate-preset]');
+    if (gatePreset) {
+      const input = document.getElementById('gate-host');
+      input.value = gatePreset.dataset.gatePreset;
+      document.getElementById('gate-auth-user').focus();
+      return;
+    }
+
+    const detailEl = e.target.closest('[data-detail-type][data-detail-id]');
+    if (detailEl) {
+      openDetailModal(state, detailEl.dataset.detailType, detailEl.dataset.detailId);
+      return;
+    }
+
+    const packSelectEl = e.target.closest('[data-pack-select]');
+    if (packSelectEl) {
+      selectPack(packSelectEl.dataset.packSelect);
+      return;
+    }
+
+    const packUnlockEl = e.target.closest('[data-pack-unlock]');
+    if (packUnlockEl) {
+      promptUnlockPack(packUnlockEl.dataset.packUnlock);
+      return;
+    }
+
+    const nomBtn = e.target.closest('[data-nominate-id]');
+    if (nomBtn) {
+      nominateItem(nomBtn.dataset.nominateId);
+    }
+  });
+
+  // 4. ESCキーでモーダルを閉じる
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    const modals = [
+      'confirm-modal',
+      'detail-modal',
+      'point-modal',
+      'showcase-modal',
+      'history-modal',
+      'search-modal',
+      'transfer-modal',
+      'instance-modal'
+    ];
+    for (const id of modals) {
+      const el = document.getElementById(id);
+      if (el && !el.classList.contains('hidden')) {
+        closeModal(id);
+        return;
+      }
+    }
+    const overlay = document.getElementById('gacha-overlay');
+    if (overlay && !overlay.classList.contains('hidden') && !state.isAnimating) {
+      closeModal('gacha-overlay');
+    }
+  });
+
+  ['detail-modal', 'point-modal', 'showcase-modal', 'history-modal', 'search-modal', 'transfer-modal', 'instance-modal', 'confirm-modal'].forEach(
+    (id) => {
+      document.getElementById(id).addEventListener('click', (e) => {
+        if (e.target.id === id) closeModal(id);
+      });
+    }
+  );
+
+  // 5. 初回ログインゲート
+  document.querySelectorAll('.gate-auth-tab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.gateAuthTab = btn.dataset.gateAuthTab;
+      document.querySelectorAll('.gate-auth-tab').forEach((b) => b.classList.toggle('is-active', b === btn));
+      document.getElementById('gate-auth-panel-password').classList.toggle('hidden', state.gateAuthTab !== 'password');
+      document.getElementById('gate-auth-panel-token').classList.toggle('hidden', state.gateAuthTab !== 'token');
+    });
+  });
+
+  document.getElementById('gate-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    await authenticateAndConnect({
+      rawHost: document.getElementById('gate-host').value,
+      localOnly: document.getElementById('gate-local-only').checked,
+      authTab: state.gateAuthTab,
+      username: document.getElementById('gate-auth-user').value,
+      password: document.getElementById('gate-auth-pass').value,
+      otp: document.getElementById('gate-auth-otp').value,
+      rawToken: document.getElementById('gate-auth-token').value,
+      statusElId: 'gate-status',
+      buttonEl: document.getElementById('btn-gate-connect'),
+      otpInputEl: document.getElementById('gate-auth-otp'),
+      passInputEl: document.getElementById('gate-auth-pass'),
+      reuseCurrentAuth: false
+    });
+  });
+
+  // 6. トップナビ・モード切替
+  document.querySelectorAll('.top-nav-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      sfx.playTap();
+      const target = btn.dataset.tab;
+      ['gacha', 'collection', 'achievements'].forEach((t) => {
+        document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== target);
+      });
+      document.querySelectorAll('.top-nav-btn').forEach((b) => b.classList.toggle('is-active', b === btn));
+    });
+  });
+
+  document.querySelectorAll('.mode-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (state.mode === btn.dataset.mode) return;
+      sfx.playTap();
+      state.mode = btn.dataset.mode;
+      state.colPack = 'ALL';
+      saveDevicePrefs({ lastMode: state.mode });
+      renderAllUI(state);
+    });
+  });
+
+  // 7. 3D パックチルト
+  const packBtn = document.getElementById('main-pack-btn');
+  packBtn.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch') return;
+    const rect = packBtn.getBoundingClientRect();
+    const x = (e.clientX - rect.left) / rect.width - 0.5;
+    const y = (e.clientY - rect.top) / rect.height - 0.5;
+    packBtn.classList.remove('is-idle');
+    packBtn.style.transform = `rotateY(${x * 22}deg) rotateX(${-y * 22}deg) scale(1.03)`;
+  });
+  packBtn.addEventListener('pointerleave', () => {
+    packBtn.style.transform = '';
+    packBtn.classList.add('is-idle');
+  });
+
+  // 8. ガチャ実行
+  packBtn.addEventListener('click', () => runGacha(1));
+  document.getElementById('btn-pull-1').addEventListener('click', () => runGacha(1));
+  document.getElementById('btn-pull-10').addEventListener('click', () => {
+    if (state.save.unlockedMulti) {
+      runGacha(10);
+      return;
+    }
+    if (state.save.points < MULTI_UNLOCK_COST) {
+      showToast(`ポイントが足りません（${MULTI_UNLOCK_COST}pt必要）`);
+      return;
+    }
+    openConfirm(
+      '10連ガチャを解放',
+      `${MULTI_UNLOCK_COST}pt で10連ガチャを永久解放しますか？一度解放すれば動画・人物どちらもずっと無料で引けます！`,
+      () => {
+        state.save.points -= MULTI_UNLOCK_COST;
+        state.save.unlockedMulti = true;
+        sfx.playUnlock();
+        checkAchievements();
+        saveCurrentProgress();
+        renderAllUI(state);
+        showToast('🎉 10連ガチャを解放しました！');
+      }
+    );
+  });
+
+  // 9. シアターオーバーレイ操作
+  document.getElementById('btn-overlay-again-1').addEventListener('click', () => runGacha(1));
+  document.getElementById('btn-overlay-again-10').addEventListener('click', () => runGacha(10));
+  document.getElementById('btn-overlay-close-1').addEventListener('click', () => closeModal('gacha-overlay'));
+  document.getElementById('btn-overlay-close-10').addEventListener('click', () => closeModal('gacha-overlay'));
+
+  // 10. 演出速度＆ミュート切替（端末設定にも保存）
+  document.getElementById('btn-anim-mode').addEventListener('click', () => {
+    sfx.playTap();
+    state.animModeIdx = (state.animModeIdx + 1) % ANIM_MODES.length;
+    document.getElementById('anim-mode-text').textContent = ANIM_MODES[state.animModeIdx].label;
+    saveDevicePrefs({ animModeIdx: state.animModeIdx });
+  });
+  const soundIcon = document.getElementById('sound-icon');
+  soundIcon.textContent = sfx.enabled ? '🔊' : '🔇';
+  document.getElementById('btn-sound-toggle').addEventListener('click', () => {
+    const on = sfx.toggle();
+    soundIcon.textContent = on ? '🔊' : '🔇';
+  });
+
+  // 11. ポイントモーダル
+  const openPointModal = () => {
+    const modeLabel = state.mode === 'video' ? '動画' : '人物';
+    document.getElementById('point-modal-title').textContent = `ポイントで引く・指名交換（${modeLabel}）`;
+    document.getElementById('point-modal-balance').textContent = state.save.points.toLocaleString('ja-JP');
+    document.getElementById('nomination-search').value = '';
+    renderNominationList(state, '');
+    openModal('point-modal');
+  };
+  document.getElementById('btn-open-point-gacha').addEventListener('click', openPointModal);
+  document.getElementById('btn-header-pt').addEventListener('click', openPointModal);
+  document.getElementById('btn-close-point').addEventListener('click', () => closeModal('point-modal'));
+  document.getElementById('nomination-search').addEventListener('input', (e) => renderNominationList(state, e.target.value));
+
+  document.querySelectorAll('.pt-pull-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const type = btn.dataset.ptPull;
+      const cost = POINT_PULL_COSTS[type];
+      if (state.save.points < cost) {
+        showToast(`ポイントが足りません（${cost}pt必要）`);
+        return;
+      }
+      const ctx = getModeContext(state);
+      if (type === 'new' && ctx.list.every((x) => (ctx.ownedMap[x.id] || 0) > 0)) {
+        showToast('すでにコンプリート済みです！');
+        return;
+      }
+      state.save.points -= cost;
+      saveCurrentProgress();
+      closeModal('point-modal');
+      runGacha(1, { useAll: true, onlyNew: type === 'new', minRarity: type === 'new' ? null : type });
+    });
+  });
+
+  // 12. 詳細モーダル
+  document.querySelectorAll('.btn-close-detail').forEach((b) => b.addEventListener('click', () => closeModal('detail-modal')));
+  document.getElementById('btn-detail-fav').addEventListener('click', () => {
+    if (!state.detailItem) return;
+    const { type, id } = state.detailItem;
+    const favMap = type === 'video' ? state.save.favVideos : state.save.favPersons;
+    if (favMap[id]) delete favMap[id];
+    else favMap[id] = true;
+    saveCurrentProgress();
+    updateDetailActionButtons(state);
+    renderCollection(state);
+  });
+  document.getElementById('btn-detail-showcase').addEventListener('click', () => {
+    if (!state.detailItem) return;
+    const { type, id } = state.detailItem;
+    const idx = state.save.showcase.findIndex((s) => s.type === type && s.id === id);
+    if (idx >= 0) {
+      state.save.showcase.splice(idx, 1);
+      showToast('飾り棚から外しました');
+    } else {
+      if (state.save.showcase.length >= 9) {
+        showToast('飾り棚はいっぱいです（最大9枚）');
+        return;
+      }
+      state.save.showcase.push({ type, id });
+      checkAchievements();
+      showToast('飾り棚に飾りました！');
+    }
+    saveCurrentProgress();
+    updateDetailActionButtons(state);
+    renderAllUI(state);
+  });
+  document.getElementById('btn-detail-share').addEventListener('click', async () => {
+    if (!state.detailItem) return;
+    const { type, id } = state.detailItem;
+    const item = (type === 'video' ? state.videos : state.persons).find((x) => x.id === id);
+    if (!item) return;
+    const instTag = state.instanceInfo?.name || 'PeerTuber';
+    const text =
+      type === 'video'
+        ? `【${item.rarity}】「${item.title}」(${formatCompactViews(item.views)}) を引き当てた！\n投稿: ${item.channelName}\n#${instTag}ガチャ`
+        : `【${item.rarity}】「${item.name}」(@${item.handle}) を引き当てた！\nフォロワー: ${formatCompactNum(item.followers)}\n#${instTag}ガチャ`;
+    await copyToClipboard(text);
+    showToast('シェア用テキストをコピーしました！');
+  });
+
+  // 13. 図鑑フィルタ・ソート
+  document.querySelectorAll('.col-own-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.colOwn = btn.dataset.own;
+      document.querySelectorAll('.col-own-btn').forEach((b) => b.classList.toggle('is-active', b === btn));
+      renderCollection(state);
+    });
+  });
+  document.getElementById('btn-col-fav-only').addEventListener('click', (e) => {
+    state.colFavOnly = !state.colFavOnly;
+    e.currentTarget.classList.toggle('is-active', state.colFavOnly);
+    renderCollection(state);
+  });
+  document.getElementById('col-rarity-filter').addEventListener('change', (e) => {
+    state.colRarity = e.target.value;
+    renderCollection(state);
+  });
+  document.getElementById('col-pack-filter').addEventListener('change', (e) => {
+    state.colPack = e.target.value;
+    renderCollection(state);
+  });
+  document.getElementById('col-privacy-filter').addEventListener('change', (e) => {
+    state.colPrivacy = e.target.value;
+    renderCollection(state);
+  });
+  document.getElementById('col-sort').addEventListener('change', (e) => {
+    state.colSort = e.target.value;
+    renderCollection(state);
+  });
+  document.getElementById('col-search-input').addEventListener('input', (e) => {
+    state.colSearch = e.target.value;
+    renderCollection(state);
+  });
+
+  // 14. 飾り棚・履歴・検索・引き継ぎ・リセット（モバイル＆PCサイドバー両方）
+  const openShowcase = () => renderShowcaseModal(state);
+  const openHistory = () => renderHistoryModal(state);
+  const openSearch = () => {
+    document.getElementById('who-search-input').value = '';
+    renderWhoSearchResults(state, '');
+    openModal('search-modal');
+  };
+  const openTransfer = () => {
+    document.getElementById('transfer-input').value = '';
+    openModal('transfer-modal');
+  };
+
+  document.getElementById('btn-open-showcase').addEventListener('click', openShowcase);
+  document.getElementById('footer-btn-showcase').addEventListener('click', openShowcase);
+  document.getElementById('btn-pc-showcase').addEventListener('click', openShowcase);
+  document.getElementById('btn-close-showcase').addEventListener('click', () => closeModal('showcase-modal'));
+
+  document.getElementById('btn-open-history').addEventListener('click', openHistory);
+  document.getElementById('btn-pc-history').addEventListener('click', openHistory);
+  document.getElementById('btn-close-history').addEventListener('click', () => closeModal('history-modal'));
+
+  document.getElementById('footer-btn-search').addEventListener('click', openSearch);
+  document.getElementById('btn-pc-search').addEventListener('click', openSearch);
+  document.getElementById('btn-close-search').addEventListener('click', () => closeModal('search-modal'));
+  document.getElementById('who-search-input').addEventListener('input', (e) => renderWhoSearchResults(state, e.target.value));
+
+  document.getElementById('footer-btn-transfer').addEventListener('click', openTransfer);
+  document.getElementById('btn-pc-transfer').addEventListener('click', openTransfer);
+  document.getElementById('btn-close-transfer').addEventListener('click', () => closeModal('transfer-modal'));
+  document.getElementById('btn-copy-transfer').addEventListener('click', async () => {
+    try {
+      const code = await encodeTransferCode(state.save);
+      await copyToClipboard(code);
+      showToast('引き継ぎコードをコピーしました！');
+    } catch {
+      showToast('コードの発行に失敗しました');
+    }
+  });
+  document.getElementById('btn-import-transfer').addEventListener('click', async () => {
+    const raw = document.getElementById('transfer-input').value.trim();
+    if (!raw) {
+      showToast('引き継ぎコードを入力してください');
+      return;
+    }
+    try {
+      const decoded = await decodeTransferCode(raw);
+      state.save = decoded;
+      saveCurrentProgress();
+      renderAllUI(state);
+      closeModal('transfer-modal');
+      showToast('記録を復元しました！');
+    } catch (err) {
+      showToast(err.message || 'コードの形式が正しくありません');
+    }
+  });
+
+  document.getElementById('footer-btn-reset').addEventListener('click', promptResetSave);
+  document.getElementById('btn-pc-reset').addEventListener('click', promptResetSave);
+
+  // 15. インスタンス設定・切替・ログアウトモーダル
+  const openInstanceModal = () => {
+    setBannerStatus('instance-status', '', '');
+    openModal('instance-modal');
+  };
+  document.getElementById('btn-open-instance').addEventListener('click', openInstanceModal);
+  document.getElementById('btn-pc-sync').addEventListener('click', openInstanceModal);
+  document.getElementById('btn-close-instance').addEventListener('click', () => closeModal('instance-modal'));
+
+  document.querySelectorAll('.auth-tab-btn:not(.gate-auth-tab)').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.modalAuthTab = btn.dataset.authTab;
+      document.querySelectorAll('.auth-tab-btn:not(.gate-auth-tab)').forEach((b) => b.classList.toggle('is-active', b === btn));
+      document.getElementById('auth-panel-password').classList.toggle('hidden', state.modalAuthTab !== 'password');
+      document.getElementById('auth-panel-token').classList.toggle('hidden', state.modalAuthTab !== 'token');
+    });
+  });
+
+  document.getElementById('btn-resync-current').addEventListener('click', async () => {
+    const ok = await authenticateAndConnect({
+      rawHost: state.host,
+      localOnly: document.getElementById('input-local-only').checked,
+      authTab: state.modalAuthTab,
+      statusElId: 'instance-status',
+      buttonEl: document.getElementById('btn-resync-current'),
+      reuseCurrentAuth: true
+    });
+    if (ok) setTimeout(() => closeModal('instance-modal'), 750);
+  });
+
+  document.getElementById('btn-fetch-instance').addEventListener('click', async () => {
+    const targetHost = normalizeHost(document.getElementById('input-instance-host').value);
+    const sameHostNoNewCreds =
+      targetHost === state.host &&
+      !document.getElementById('input-auth-user').value.trim() &&
+      !document.getElementById('input-auth-pass').value &&
+      !document.getElementById('input-auth-token').value.trim();
+
+    const ok = await authenticateAndConnect({
+      rawHost: targetHost,
+      localOnly: document.getElementById('input-local-only').checked,
+      authTab: state.modalAuthTab,
+      username: document.getElementById('input-auth-user').value,
+      password: document.getElementById('input-auth-pass').value,
+      otp: document.getElementById('input-auth-otp').value,
+      rawToken: document.getElementById('input-auth-token').value,
+      statusElId: 'instance-status',
+      buttonEl: document.getElementById('btn-fetch-instance'),
+      otpInputEl: document.getElementById('input-auth-otp'),
+      passInputEl: document.getElementById('input-auth-pass'),
+      reuseCurrentAuth: sameHostNoNewCreds
+    });
+    if (ok) setTimeout(() => closeModal('instance-modal'), 800);
+  });
+
+  document.querySelectorAll('.preset-host-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.getElementById('input-instance-host').value = btn.dataset.preset;
+      document.getElementById('input-auth-user').focus();
+    });
+  });
+
+  document.getElementById('btn-logout-auth').addEventListener('click', logoutToGate);
+  document.getElementById('btn-pc-logout').addEventListener('click', logoutToGate);
+
+  // 16. 確認モーダル
+  document.getElementById('btn-confirm-cancel').addEventListener('click', () => closeModal('confirm-modal'));
+  document.getElementById('btn-confirm-ok').addEventListener('click', () => {
+    const cb = state.confirmCb;
+    state.confirmCb = null;
+    closeModal('confirm-modal');
+    if (cb) cb();
+  });
+
+  // 17. ページ離脱時にも端末データを確実に保存
+  window.addEventListener('beforeunload', () => {
+    if (state.host) saveCurrentProgress();
+  });
+}
+
+// 起動：端末設定を復元し、必ずURL＆ログイン画面から開始する
+window.addEventListener('DOMContentLoaded', () => {
+  const prefs = loadDevicePrefs();
+  state.animModeIdx = Math.min(Math.max(0, prefs.animModeIdx || 0), ANIM_MODES.length - 1);
+  state.mode = prefs.lastMode || 'video';
+  state.localOnly = prefs.localOnly;
+  document.getElementById('anim-mode-text').textContent = ANIM_MODES[state.animModeIdx].label;
+
+  initEvents();
+  showLoginGate();
+});
