@@ -2,7 +2,7 @@
  * PeerTuberガチャ - 動的レアリティ配分・分位数パック分類・ガチャ抽選ロジック
  */
 
-import { RARITY_ORDER, RARITY_META } from './constants.js';
+import { RARITY_ORDER, RARITY_META, PEERTUBE_CATEGORIES } from './constants.js';
 
 export function formatCompactViews(num) {
   const n = Number(num || 0);
@@ -86,13 +86,77 @@ export function calcVideoScore(v) {
 }
 
 /**
- * 動画データのレアリティ付与＆再生回数帯（分位数）5パック分類
+ * 動画の PeerTube カテゴリID からパックIDを決定
  */
-export function classifyVideos(rawVideos) {
+export function resolveVideoPackId(v) {
+  const id = v && v.categoryId != null ? Number(v.categoryId) : NaN;
+  if (Number.isFinite(id) && id > 0) {
+    return `cat_${id}`;
+  }
+  return 'cat_other';
+}
+
+/**
+ * インスタンスに実在する PeerTube ジャンルから動画パック一覧を生成
+ */
+export function buildVideoPacks(videos, categoryMap = {}) {
+  const packs = [{ id: 'all', name: '全動画', vol: 'ALL', sub: 'すべてのジャンル' }];
+  if (!Array.isArray(videos) || !videos.length) return packs;
+
+  const seenIds = new Set();
+  const labelByCatId = new Map();
+
+  for (const v of videos) {
+    const pid = v.pack || resolveVideoPackId(v);
+    seenIds.add(pid);
+    if (v.categoryId != null && v.categoryLabel && !labelByCatId.has(Number(v.categoryId))) {
+      labelByCatId.set(Number(v.categoryId), v.categoryLabel);
+    }
+  }
+
+  const numericCatIds = [];
+  for (const pid of seenIds) {
+    if (pid.startsWith('cat_') && pid !== 'cat_other') {
+      const n = Number(pid.slice(4));
+      if (Number.isFinite(n)) numericCatIds.push(n);
+    }
+  }
+  numericCatIds.sort((a, b) => a - b);
+
+  for (const cid of numericCatIds) {
+    const std = PEERTUBE_CATEGORIES[cid];
+    const instLabel = categoryMap[cid] || labelByCatId.get(cid) || '';
+    packs.push({
+      id: `cat_${cid}`,
+      categoryId: cid,
+      name: std ? std.name : instLabel || `カテゴリ ${cid}`,
+      vol: `CAT ${cid}`,
+      sub: std ? instLabel || std.sub : 'PeerTubeジャンル'
+    });
+  }
+
+  if (seenIds.has('cat_other')) {
+    packs.push({
+      id: 'cat_other',
+      categoryId: null,
+      name: 'その他',
+      vol: 'OTHER',
+      sub: 'カテゴリ未設定'
+    });
+  }
+
+  return packs;
+}
+
+/**
+ * 動画データのレアリティ付与＆PeerTubeジャンル別パック分類
+ */
+export function classifyVideos(rawVideos, categoryMap = {}) {
   if (!Array.isArray(rawVideos) || rawVideos.length === 0) {
     return {
       videos: [],
-      tierRanges: { all: '対象なし', t0: '対象なし', t1: '対象なし', t2: '対象なし', t3: '対象なし', t4: '対象なし' }
+      videoPacks: [{ id: 'all', name: '全動画', vol: 'ALL', sub: 'すべてのジャンル' }],
+      tierRanges: { all: '対象なし' }
     };
   }
 
@@ -106,46 +170,19 @@ export function classifyVideos(rawVideos) {
   const withRarity = scored.map((v, idx) => ({
     ...v,
     rarity: slots[idx] || 'N',
-    no: idx + 1
+    no: idx + 1,
+    pack: resolveVideoPackId(v)
   }));
 
-  // 再生回数の昇順にして分位数で5帯に分類（同数時はID昇順で決定論的に分類）
-  const asc = [...withRarity].sort(
-    (a, b) => (a.views || 0) - (b.views || 0) || a.score - b.score || String(a.id).localeCompare(String(b.id))
-  );
-  const keys = ['t0', 't1', 't2', 't3', 't4'];
-  const buckets = { t0: [], t1: [], t2: [], t3: [], t4: [] };
-
-  asc.forEach((v, idx) => {
-    const k = keys[Math.min(4, Math.floor((idx / Math.max(1, n)) * 5))];
-    v.pack = k;
-    buckets[k].push(v);
-  });
-
-  const minAll = asc[0].views || 0;
-  const maxAll = asc[asc.length - 1].views || 0;
-  const tierRanges = {
-    all: n > 1 ? `${formatCompactViews(minAll)}〜${formatCompactViews(maxAll)}` : formatCompactViews(minAll)
-  };
-
-  keys.forEach((k, idx) => {
-    const arr = buckets[k];
-    if (!arr.length) {
-      tierRanges[k] = '対象なし';
-      return;
+  const videoPacks = buildVideoPacks(withRarity, categoryMap);
+  const tierRanges = { all: 'すべてのジャンル' };
+  for (const p of videoPacks) {
+    if (p.id !== 'all') {
+      tierRanges[p.id] = p.sub || p.name;
     }
-    const minV = arr[0].views || 0;
-    const maxV = arr[arr.length - 1].views || 0;
-    if (idx === 4 && arr.length > 1) {
-      tierRanges[k] = `${formatCompactViews(minV)}〜`;
-    } else if (minV === maxV) {
-      tierRanges[k] = formatCompactViews(minV);
-    } else {
-      tierRanges[k] = `${formatCompactViews(minV)}〜${formatCompactViews(maxV)}`;
-    }
-  });
+  }
 
-  return { videos: withRarity, tierRanges };
+  return { videos: withRarity, videoPacks, tierRanges };
 }
 
 /** PeerTube 標準動画カテゴリID → 人物ジャンルへのマッピング */
@@ -313,11 +350,12 @@ export function reconcileWeeklyRankings(freshVideos, freshPersons, freshTierRang
   const lockedVideos = (freshVideos || []).map((v) => {
     const entry = existingSnapshot.videos && existingSnapshot.videos[v.id];
     if (!entry) return v;
+    const savedPack = typeof entry[2] === 'string' && entry[2].startsWith('cat_') ? entry[2] : v.pack;
     return {
       ...v,
       no: Number(entry[0]) || v.no,
       rarity: entry[1] || v.rarity,
-      pack: entry[2] || v.pack
+      pack: v.pack || savedPack
     };
   });
   lockedVideos.sort((a, b) => a.no - b.no || String(a.id).localeCompare(String(b.id)));
@@ -334,10 +372,7 @@ export function reconcileWeeklyRankings(freshVideos, freshPersons, freshTierRang
   });
   lockedPersons.sort((a, b) => a.no - b.no || String(a.id).localeCompare(String(b.id)));
 
-  const lockedTierRanges =
-    existingSnapshot.tierRanges && Object.keys(existingSnapshot.tierRanges).length
-      ? { ...(freshTierRanges || {}), ...existingSnapshot.tierRanges }
-      : freshTierRanges;
+  const lockedTierRanges = { ...(freshTierRanges || {}) };
 
   return {
     videos: lockedVideos,

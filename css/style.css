@@ -5219,5 +5219,132 @@ a:focus-visible {
   transform: none;
 }
 
+/* ==========================================================================
+   11. BLUR-MORPH PROMOTION, PACK CLICK-SKIP, +PT ABSORPTION & 16:9 FULL VIDEO THUMB
+   ========================================================================== */
+.gacha-overlay.is-pack-skippable {
+  cursor: pointer;
+}
+
+.overlay-status {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.7);
+  letter-spacing: 0.06em;
+}
+
+.pack-edge-glow-next {
+  opacity: 0;
+  z-index: 2;
+  transition: opacity 0.42s ease, transform 0.72s cubic-bezier(0.16, 1, 0.3, 1), filter 0.72s ease;
+}
+
+.pack-edge-glow-next.is-active {
+  opacity: 0.96;
+}
+
+@keyframes promoBlurMorph {
+  0% {
+    opacity: 0;
+    transform: rotate(-5deg) scale(0.86);
+    filter: blur(26px);
+  }
+  45% {
+    opacity: 1;
+    transform: rotate(-5deg) scale(1.38);
+    filter: blur(46px);
+  }
+  100% {
+    opacity: 0.96;
+    transform: rotate(-5deg) scale(1.12);
+    filter: blur(38px);
+  }
+}
+
+.pack-edge-glow-next.is-promoting {
+  animation: promoBlurMorph 0.56s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* +獲得pt バッジ（「図鑑 (数字)」の左に表示し、総ptピルへ吸い込む演出） */
+@keyframes ptGainPopIn {
+  0% {
+    opacity: 0;
+    transform: translateY(5px) scale(0.68);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(-1px) scale(1.08);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.overlay-pt-gain {
+  position: relative;
+  z-index: 6;
+  padding: 5px 11px;
+  border-radius: var(--radius-full);
+  background: rgba(255, 23, 68, 0.13);
+  color: var(--accent-red);
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  will-change: transform, opacity;
+}
+
+.overlay-pt-gain.is-entering {
+  animation: ptGainPopIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+#overlay-pt-pill {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.22s ease;
+}
+
+#overlay-pt-pill.is-absorbing {
+  transform: scale(1.14);
+  background: #fff1f2;
+}
+
+#overlay-pt-pill.is-absorbing strong {
+  color: var(--accent-red);
+}
+
+/* フルサイズ動画TCGカード（省略表示以外）は 63:88 全体比を保ちつつサムネを厳密に 16:9 で表示 */
+.tcg-card.tcg-card-video .tcg-inner {
+  justify-content: flex-start;
+}
+
+.tcg-card.tcg-card-video .tcg-head,
+.tcg-card.tcg-card-video .tcg-meta-bar,
+.tcg-card.tcg-card-video .tcg-divider,
+.tcg-card.tcg-card-video .tcg-metric-row {
+  flex-shrink: 0;
+}
+
+.tcg-card.tcg-card-video .tcg-art-video {
+  flex: 0 0 auto;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+}
+
+.tcg-card.tcg-card-video .tcg-desc {
+  min-height: 0;
+  -webkit-line-clamp: 3;
+}
+
+.tcg-card.tcg-card-video .tcg-divider {
+  margin-top: auto;
+}
+
+@media (max-width: 400px) {
+  .tcg-card.tcg-card-video .tcg-desc {
+    -webkit-line-clamp: 2;
+  }
+}
+
 
 

@@ -144,52 +144,58 @@ export class SoundEngine {
     osc.stop(now + 0.12);
   }
 
-  /** 稲妻＆逆転昇格音 */
+  /** 後ろのブラー色変化に合わせた昇格シマー音（雷なし・透明感のある上昇和音） */
   playPromotion() {
     const ctx = this.init();
     if (!ctx) return;
     const now = ctx.currentTime;
 
-    const bass = ctx.createOscillator();
-    const bassGain = ctx.createGain();
-    bass.type = 'sawtooth';
-    bass.frequency.setValueAtTime(200, now);
-    bass.frequency.exponentialRampToValueAtTime(36, now + 0.36);
-    bassGain.gain.setValueAtTime(0.24, now);
-    bassGain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
-    bass.connect(bassGain).connect(ctx.destination);
-    bass.start(now);
-    bass.stop(now + 0.44);
+    // 柔らかな上昇スウェル
+    const swell = ctx.createOscillator();
+    const swellGain = ctx.createGain();
+    swell.type = 'sine';
+    swell.frequency.setValueAtTime(261.63, now);
+    swell.frequency.exponentialRampToValueAtTime(783.99, now + 0.34);
+    swellGain.gain.setValueAtTime(0.001, now);
+    swellGain.gain.linearRampToValueAtTime(0.14, now + 0.14);
+    swellGain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+    swell.connect(swellGain).connect(ctx.destination);
+    swell.start(now);
+    swell.stop(now + 0.44);
 
-    const noiseLen = Math.floor(ctx.sampleRate * 0.22);
-    const buf = ctx.createBuffer(1, noiseLen, ctx.sampleRate);
-    const ch = buf.getChannelData(0);
-    for (let i = 0; i < noiseLen; i++) {
-      ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / noiseLen, 1.4);
-    }
-    const noise = ctx.createBufferSource();
-    noise.buffer = buf;
-    const hp = ctx.createBiquadFilter();
-    hp.type = 'highpass';
-    hp.frequency.setValueAtTime(2200, now);
-    const nGain = ctx.createGain();
-    nGain.gain.setValueAtTime(0.15, now);
-    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
-    noise.connect(hp).connect(nGain).connect(ctx.destination);
-    noise.start(now);
-
+    // 色が切り替わる瞬間の澄んだ上昇アルペジオ
     [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98].forEach((freq, idx) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'triangle';
-      const t = now + 0.12 + idx * 0.045;
+      const t = now + 0.06 + idx * 0.045;
       osc.frequency.setValueAtTime(freq, t);
       gain.gain.setValueAtTime(0.001, t);
-      gain.gain.linearRampToValueAtTime(0.13, t + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
+      gain.gain.linearRampToValueAtTime(0.12, t + 0.018);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
       osc.connect(gain).connect(ctx.destination);
       osc.start(t);
-      osc.stop(t + 0.38);
+      osc.stop(t + 0.44);
+    });
+  }
+
+  /** 獲得ポイントが総ptへ吸い込まれる瞬間の軽いチャイム音 */
+  playPointAbsorb() {
+    const ctx = this.init();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [880, 1174.66].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      const t = now + idx * 0.045;
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.06, t + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.15);
     });
   }
 

@@ -400,25 +400,22 @@
     <canvas id="overlay-particles" class="overlay-canvas"></canvas>
     <div id="top-rarity-blur" class="top-rarity-blur"></div>
     <div id="center-white-bloom" class="center-white-bloom"></div>
-    <svg id="promo-lightning" class="promo-lightning hidden" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-      <polyline points="20,0 45,32 35,38 62,70 50,74 78,100" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-      <polyline points="80,0 55,28 66,34 40,66 52,72 24,100" fill="none" stroke="#fde047" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" />
-    </svg>
 
-    <!-- Phase 3 Top-Right Bar (図鑑数 / pt / ✕) -->
+    <!-- Phase 3 Top-Right Bar (+獲得pt / 図鑑数 / 総pt / ✕) -->
     <div id="overlay-top-bar" class="overlay-top-bar hidden">
+      <div id="overlay-pt-gain" class="overlay-pt-gain tabular hidden" aria-live="polite">+0pt</div>
       <div class="overlay-stat-pill tabular">図鑑 <strong id="overlay-top-col">0</strong></div>
-      <div class="overlay-stat-pill tabular"><strong id="overlay-top-pt">0</strong> pt</div>
+      <div id="overlay-pt-pill" class="overlay-stat-pill tabular"><strong id="overlay-top-pt">0</strong> pt</div>
       <button id="btn-overlay-close-top" type="button" class="overlay-close-circle" aria-label="閉じる">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
       </button>
     </div>
 
-    <!-- Phase 1 & 2: White Foil Pack with Rarity Edge Blur -->
+    <!-- Phase 1 & 2: White Foil Pack with Rarity Edge Blur (Click to skip) -->
     <div id="overlay-pack-stage" class="overlay-pack-stage">
-      <div id="overlay-promo-badge" class="promo-badge hidden">⚡ 昇格!! ⚡</div>
       <div class="pack-aura-wrap">
         <div id="pack-edge-glow" class="pack-edge-glow edge-glow-N"></div>
+        <div id="pack-edge-glow-next" class="pack-edge-glow pack-edge-glow-next"></div>
 
         <div id="overlay-pack-box" class="foil-pack overlay-foil-pack">
           <div id="overlay-pack-top" style="flex-shrink:0;position:relative;z-index:6;display:flex;flex-direction:column;">
@@ -446,12 +443,11 @@
           </svg>
         </div>
       </div>
-      <p id="overlay-status-text" class="overlay-status">開封中...</p>
+      <p id="overlay-status-text" class="overlay-status">クリックでスキップ</p>
     </div>
 
     <!-- Phase 3A: Single Card Reveal -->
     <div id="overlay-single-stage" class="overlay-single-stage hidden">
-      <div id="single-promo-tag" class="single-promo-tag hidden">逆転昇格で獲得！</div>
       <div id="single-card-slot" class="single-card-slot"></div>
 
       <!-- Watch & Favorite Row Aligned Flush With Card Edges -->

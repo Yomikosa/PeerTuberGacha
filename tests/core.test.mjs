@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { RARITY_ORDER } from '../js/constants.js';
+import { RARITY_ORDER, ANIM_MODES } from '../js/constants.js';
 import {
   buildRaritySlots,
   classifyVideos,
@@ -32,17 +32,29 @@ import {
 } from '../js/peertubeApi.js';
 
 function makeSampleVideos(count = 40) {
-  return Array.from({ length: count }, (_, i) => ({
-    id: `vid-${i + 1}`,
-    title: `Sample Video ${i + 1}`,
-    channelName: `Channel ${(i % 5) + 1}`,
-    channelHandle: `ch_${(i % 5) + 1}`,
-    host: 'tube.example',
-    views: (count - i) * 1000,
-    likes: (count - i) * 20,
-    duration: 180 + i * 10,
-    privacy: i % 10 === 0 ? 4 : 1
-  }));
+  const sampleCats = [
+    { categoryId: 1, categoryLabel: 'Music' },
+    { categoryId: 7, categoryLabel: 'Gaming' },
+    { categoryId: 15, categoryLabel: 'Science & Technology' },
+    { categoryId: 99, categoryLabel: 'Custom Indie' },
+    { categoryId: null, categoryLabel: '' }
+  ];
+  return Array.from({ length: count }, (_, i) => {
+    const c = sampleCats[i % sampleCats.length];
+    return {
+      id: `vid-${i + 1}`,
+      title: `Sample Video ${i + 1}`,
+      channelName: `Channel ${(i % 5) + 1}`,
+      channelHandle: `ch_${(i % 5) + 1}`,
+      host: 'tube.example',
+      views: (count - i) * 1000,
+      likes: (count - i) * 20,
+      duration: 180 + i * 10,
+      privacy: i % 10 === 0 ? 4 : 1,
+      categoryId: c.categoryId,
+      categoryLabel: c.categoryLabel
+    };
+  });
 }
 
 function makeSamplePersons(count = 30) {
@@ -90,17 +102,31 @@ test('buildRaritySlots handles small and large instances cleanly', () => {
   }
 });
 
-test('classifyVideos builds 5 quantile tiers and respects views+likes ranking', () => {
-  const { videos, tierRanges } = classifyVideos(makeSampleVideos(40));
+test('classifyVideos builds PeerTube genre packs (standard, custom, uncategorized) and respects views+likes ranking', () => {
+  const { videos, videoPacks } = classifyVideos(makeSampleVideos(40), { 99: 'Custom Indie' });
   assert.equal(videos.length, 40);
   assert.equal(videos[0].rarity, 'LR');
   assert.equal(videos[0].no, 1);
 
-  for (const key of ['t0', 't1', 't2', 't3', 't4']) {
-    const inTier = videos.filter((v) => v.pack === key);
-    assert.equal(inTier.length, 8);
-    assert.ok(tierRanges[key] && tierRanges[key] !== '対象なし');
+  assert.deepEqual(
+    videoPacks.map((p) => p.id),
+    ['all', 'cat_1', 'cat_7', 'cat_15', 'cat_99', 'cat_other']
+  );
+  assert.equal(videoPacks.find((p) => p.id === 'cat_1').name, '音楽');
+  assert.equal(videoPacks.find((p) => p.id === 'cat_7').name, 'ゲーム');
+  assert.equal(videoPacks.find((p) => p.id === 'cat_15').name, '科学・技術');
+  assert.equal(videoPacks.find((p) => p.id === 'cat_99').name, 'Custom Indie');
+  assert.equal(videoPacks.find((p) => p.id === 'cat_other').name, 'その他');
+
+  for (const key of ['cat_1', 'cat_7', 'cat_15', 'cat_99', 'cat_other']) {
+    assert.equal(videos.filter((v) => v.pack === key).length, 8);
   }
+
+  // Verify 3 animation modes: 全部見る / SR以上だけ / とばす
+  assert.deepEqual(
+    ANIM_MODES.map((m) => m.id),
+    ['all', 'sr_plus', 'skip']
+  );
 });
 
 test('classifyPersons scores followers/views/videoCount and assigns categories', () => {
@@ -339,6 +365,12 @@ test('mandatory authentication enforcement, OAuth 2FA detection, and multi-sourc
       calledMeVideos = true;
       return { ok: true, json: async () => ({ data: [] }) };
     }
+    if (url.includes('/api/v1/videos/categories')) {
+      return {
+        ok: true,
+        json: async () => ({ '1': 'Music', '7': 'Gaming', '15': 'Science & Technology' })
+      };
+    }
     if (url.includes('/api/v1/videos')) {
       return {
         ok: true,
@@ -351,6 +383,7 @@ test('mandatory authentication enforcement, OAuth 2FA detection, and multi-sourc
               likes: 12,
               duration: 120,
               privacy: { id: 1 },
+              category: { id: 15, label: 'Science & Technology' },
               channel: { name: 'alice_ch', displayName: 'Alice', host: 'tube.example' }
             },
             {
@@ -360,6 +393,7 @@ test('mandatory authentication enforcement, OAuth 2FA detection, and multi-sourc
               likes: 8,
               duration: 90,
               privacy: { id: 4 },
+              category: { id: 7, label: 'Gaming' },
               channel: { name: 'alice_ch', displayName: 'Alice', host: 'tube.example' }
             },
             {
@@ -416,7 +450,7 @@ test('mandatory authentication enforcement, OAuth 2FA detection, and multi-sourc
     return { ok: false, status: 404, json: async () => ({}) };
   };
 
-  const { videos, persons } = await fetchInstanceCatalog({
+  const { videos, persons, categories } = await fetchInstanceCatalog({
     host: 'tube.example',
     localOnly: false, // Ignored: local-only is permanently enforced
     token: 'tok123',
@@ -426,10 +460,11 @@ test('mandatory authentication enforcement, OAuth 2FA detection, and multi-sourc
 
   assert.equal(calledMeVideos, false, '/users/me/videos must not be called for common instance pool');
   assert.equal(videos.length, 2);
-  assert.ok(videos.some((v) => v.id === 'pub-1' && v.privacy === 1));
-  assert.ok(videos.some((v) => v.id === 'int-1' && v.privacy === 4));
+  assert.ok(videos.some((v) => v.id === 'pub-1' && v.privacy === 1 && v.categoryId === 15));
+  assert.ok(videos.some((v) => v.id === 'int-1' && v.privacy === 4 && v.categoryId === 7));
   assert.equal(videos.some((v) => ['unlisted-1', 'priv-1', 'pass-1', 'remote-1'].includes(v.id)), false);
   assert.equal(persons.length, 2);
+  assert.equal(categories[15], 'Science & Technology');
 });
 
 test('extractVideoThumbCandidates supports PeerTube v7-v9 thumbnails[], thumbnailPath, previewPath, and origin host', () => {

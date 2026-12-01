@@ -13,7 +13,7 @@ import {
   ANIM_MODES,
   ACHIEVEMENTS
 } from './constants.js';
-import { classifyVideos, classifyPersons, drawOne, reconcileWeeklyRankings } from './classifier.js';
+import { classifyVideos, classifyPersons, drawOne, reconcileWeeklyRankings, buildVideoPacks } from './classifier.js';
 import {
   normalizeHost,
   isValidHost,
@@ -46,6 +46,7 @@ import {
   wipeAuthenticatedDom,
   renderGateRecentLogins,
   clearOverlayParticles,
+  cancelPointsAbsorption,
   renderAllUI,
   renderCollection,
   renderAchievements,
@@ -77,6 +78,8 @@ const state = {
   activeTab: 'gacha',
   rawVideos: [],
   rawPersons: [],
+  videoCategories: {},
+  videoPacks: [],
   videos: [],
   persons: [],
   tierRanges: {},
@@ -139,6 +142,8 @@ async function logoutToGate() {
   state.instanceInfo = null;
   state.rawVideos = [];
   state.rawPersons = [];
+  state.videoCategories = {};
+  state.videoPacks = [];
   state.videos = [];
   state.persons = [];
   state.save = createEmptySave();
@@ -217,7 +222,7 @@ function switchMode(nextMode, swipeDirection = null) {
   }
 }
 
-async function applyConnectedInstance({ host, instanceInfo, token, authProfile, rawVideos, rawPersons }) {
+async function applyConnectedInstance({ host, instanceInfo, token, authProfile, rawVideos, rawPersons, rawCategories = {} }) {
   if (state.host && state.host !== host) {
     mediaLoader.revokeAll();
   }
@@ -229,11 +234,12 @@ async function applyConnectedInstance({ host, instanceInfo, token, authProfile, 
   state.localOnly = true;
   state.rawVideos = rawVideos;
   state.rawPersons = rawPersons;
+  state.videoCategories = rawCategories || {};
 
   const { save, tampered } = await loadEncryptedSave(host, authProfile);
   const hadPriorSnapshot = Boolean(save.rankSnapshot && save.rankSnapshot.checkedAt);
 
-  const classifiedVideos = classifyVideos(rawVideos);
+  const classifiedVideos = classifyVideos(rawVideos, state.videoCategories);
   const freshPersons = classifyPersons(rawPersons);
   const weekly = reconcileWeeklyRankings(
     classifiedVideos.videos,
@@ -244,6 +250,7 @@ async function applyConnectedInstance({ host, instanceInfo, token, authProfile, 
 
   save.rankSnapshot = weekly.rankSnapshot;
   state.videos = weekly.videos;
+  state.videoPacks = buildVideoPacks(weekly.videos, state.videoCategories);
   state.tierRanges = weekly.tierRanges;
   state.persons = weekly.persons;
   state.save = save;
@@ -341,7 +348,7 @@ async function authenticateAndConnect({
     setBannerStatus(statusElId, 'loading', `${host} のインスタンス情報（ロゴ・名称）を取得中...`);
     const instanceInfo = await fetchInstanceConfig(host, token);
 
-    const { videos, persons } = await fetchInstanceCatalog({
+    const { videos, persons, categories } = await fetchInstanceCatalog({
       host,
       localOnly: true,
       token,
@@ -354,7 +361,8 @@ async function authenticateAndConnect({
       token,
       authProfile,
       rawVideos: videos,
-      rawPersons: persons
+      rawPersons: persons,
+      rawCategories: categories || {}
     });
 
     setBannerStatus(
@@ -382,6 +390,7 @@ async function runGacha(count, opts = {}) {
   }
 
   sfx.init();
+  cancelPointsAbsorption();
   clearOverlayParticles();
   state.isAnimating = true;
 
@@ -457,7 +466,17 @@ async function runGacha(count, opts = {}) {
     saveCurrentProgress();
     renderAllUI(state);
 
-    await playGachaTheater(state, { results, totalPts, bestRarity, animMode, triggerPromo, totalMetric, isNewBest });
+    const pointsBeforeGain = Math.max(0, state.save.points - totalPts);
+    await playGachaTheater(state, {
+      results,
+      totalPts,
+      pointsBeforeGain,
+      bestRarity,
+      animMode,
+      triggerPromo,
+      totalMetric,
+      isNewBest
+    });
   } finally {
     state.isAnimating = false;
   }
@@ -483,7 +502,7 @@ function promptUnlockPack(packId) {
     showToast(`ポイントが足りません（${PACK_UNLOCK_COST}pt必要）`);
     return;
   }
-  const sub = ctx.isVideo ? `（${state.tierRanges[packId] || ''}）` : `（${pack.sub}）`;
+  const sub = pack.sub ? `（${pack.sub}）` : '';
   openConfirm(
     `「${pack.name}」パックを解放`,
     `${PACK_UNLOCK_COST}pt で「${pack.name}パック${sub}」を永久解放しますか？解放後は何度でも無料で引けます。`,

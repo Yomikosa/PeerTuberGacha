@@ -386,7 +386,9 @@ export async function fetchInstanceCatalog({
     const thumbCandidates = extractVideoThumbCandidates(v, host, vHost);
     const views = typeof v.views === 'number' ? v.views : 0;
     const likes = typeof v.likes === 'number' ? v.likes : 0;
-    const categoryId = v.category && typeof v.category.id === 'number' ? v.category.id : null;
+    const rawCatId = v.category && v.category.id != null ? Number(v.category.id) : null;
+    const categoryId = Number.isFinite(rawCatId) ? rawCatId : null;
+    const categoryLabel = v.category && typeof v.category.label === 'string' ? v.category.label.trim() : '';
 
     if (!videoMap.has(uuid)) {
       videoMap.set(uuid, {
@@ -399,6 +401,8 @@ export async function fetchInstanceCatalog({
         likes,
         duration: typeof v.duration === 'number' ? v.duration : 0,
         privacy: privacyId,
+        categoryId,
+        categoryLabel,
         description: v.description || '',
         thumbnailUrl: thumbCandidates[0] || makeThumbSvg(v.name || 'VIDEO', 'VIDEO', '#1e293b', '#475569'),
         thumbnailCandidates: thumbCandidates,
@@ -408,6 +412,8 @@ export async function fetchInstanceCatalog({
       const prev = videoMap.get(uuid);
       if (privacyId > prev.privacy) prev.privacy = privacyId;
       if (v.description && !prev.description) prev.description = v.description;
+      if (categoryId != null && prev.categoryId == null) prev.categoryId = categoryId;
+      if (categoryLabel && !prev.categoryLabel) prev.categoryLabel = categoryLabel;
       if (likes > prev.likes) prev.likes = likes;
       if (views > prev.views) prev.views = views;
       thumbCandidates.forEach((u) => {
@@ -420,6 +426,28 @@ export async function fetchInstanceCatalog({
 
     upsertChannel(ch, host, { uuid, views, title: v.name || '', categoryId }, v.account);
   };
+
+  // 0. インスタンスの動画カテゴリ定義を取得（カスタムカテゴリ対応・失敗時は標準定義を使用）
+  const categories = {};
+  try {
+    const catRes = await fetchImpl(`${origin}/api/v1/videos/categories`, {
+      headers,
+      referrerPolicy: 'no-referrer'
+    });
+    if (catRes.ok) {
+      const catJson = await catRes.json();
+      if (catJson && typeof catJson === 'object' && !Array.isArray(catJson)) {
+        Object.entries(catJson).forEach(([k, val]) => {
+          const id = Number(k);
+          if (Number.isFinite(id) && typeof val === 'string' && val.trim()) {
+            categories[id] = val.trim();
+          }
+        });
+      }
+    }
+  } catch {
+    // Fallback to built-in PeerTube standard categories
+  }
 
   // 1. インスタンス共通の動画マルチソース取得（人気順・新着順・低再生順、限定公開/非公開は除外）
   const videoPlans = [
@@ -496,7 +524,7 @@ export async function fetchInstanceCatalog({
     throw new Error('動画・チャンネルが見つかりませんでした。');
   }
 
-  return { videos, persons };
+  return { videos, persons, categories };
 }
 
 /**

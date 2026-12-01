@@ -87,7 +87,10 @@ export function openModal(id) {
 export function closeModal(id) {
   const el = document.getElementById(id);
   if (el) el.classList.add('hidden');
-  if (id === 'gacha-overlay') stopOverlayParticles();
+  if (id === 'gacha-overlay') {
+    cancelPointsAbsorption();
+    stopOverlayParticles();
+  }
 }
 
 export function setBannerStatus(elId, type, text) {
@@ -110,12 +113,13 @@ export function privacyBadgeHtml(privacy, small = false) {
 
 export function getModeContext(state) {
   const isVideo = state.mode === 'video';
+  const videoPackDefs = state.videoPacks && state.videoPacks.length ? state.videoPacks : [VIDEO_PACKS[0]];
   return {
     isVideo,
     list: isVideo ? state.videos : state.persons,
     ownedMap: isVideo ? state.save.ownedVideos : state.save.ownedPersons,
     favMap: isVideo ? state.save.favVideos : state.save.favPersons,
-    packDefs: isVideo ? VIDEO_PACKS : PERSON_PACKS,
+    packDefs: isVideo ? videoPackDefs : PERSON_PACKS,
     unlockedPacks: isVideo ? state.save.unlockedVideoPacks : state.save.unlockedPersonPacks,
     selectedPackId: isVideo ? state.selectedVideoPack : state.selectedPersonPack,
     unit: isVideo ? '本' : '人'
@@ -364,9 +368,10 @@ export function renderTcgCard(
   let privHtml = '';
 
   if (isVideo) {
-    const tierDef = VIDEO_PACKS.find((p) => p.id === item.pack) || VIDEO_PACKS[0];
+    const dynamicPack = (state.videoPacks || []).find((p) => p.id === item.pack);
+    const stdPack = VIDEO_PACKS.find((p) => p.id === item.pack);
     title = item.title;
-    catLabel = tierDef.name;
+    catLabel = dynamicPack?.name || stdPack?.name || item.categoryLabel || 'その他';
     handle = item.channelHandle || item.channelName || 'video';
     desc = item.description || `${item.channelName} による投稿動画。`;
     metric = formatHeroMetric(item.views, true);
@@ -405,6 +410,7 @@ export function renderTcgCard(
 
   const classes = [
     'tcg-card',
+    isVideo ? 'tcg-card-video' : 'tcg-card-person',
     tilt ? 'holo-tilt-card' : '',
     clickable ? '' : 'tcg-card-static',
     `rarity-${item.rarity}`,
@@ -612,7 +618,6 @@ export function renderPackPills(state) {
       const pool = getPackPool(state, p.id);
       const isEmpty = p.id !== 'all' && pool.length === 0;
       const rem = pool.filter((x) => !(ctx.ownedMap[x.id] > 0)).length;
-      const rangeStr = ctx.isVideo && p.id !== 'all' ? state.tierRanges[p.id] || '' : '';
 
       if (isEmpty) {
         return `
@@ -627,12 +632,12 @@ export function renderPackPills(state) {
         return `
           <button type="button" data-pack-unlock="${esc(p.id)}" class="pack-pill is-locked">
             <span class="pack-pill-name">${esc(p.name)}</span>
-            <span class="pack-pill-lock">🔒${PACK_UNLOCK_COST}pt${rangeStr ? `・${esc(rangeStr)}` : ''}</span>
+            <span class="pack-pill-lock">🔒${PACK_UNLOCK_COST}pt</span>
           </button>
         `;
       }
 
-      const subText = rangeStr ? `あと${rem}${ctx.unit}・${rangeStr}` : `あと${rem}${ctx.unit}`;
+      const subText = `あと${rem}${ctx.unit}`;
       return `
         <button type="button" data-pack-select="${esc(p.id)}" class="pack-pill ${active ? 'is-active' : ''}">
           <span class="pack-pill-name">${esc(p.name)}</span>
@@ -670,11 +675,145 @@ function renderFlipGridCard(state, res, idx, instantReveal) {
   `;
 }
 
-export function updateOverlayTopBar(state) {
+let activePtCleanup = null;
+
+export function cancelPointsAbsorption() {
+  if (typeof activePtCleanup === 'function') {
+    const fn = activePtCleanup;
+    activePtCleanup = null;
+    fn();
+  }
+}
+
+export function updateOverlayTopBar(state, overridePoints = null) {
   const ctx = getModeContext(state);
   const ownedTotal = ctx.list.filter((x) => (ctx.ownedMap[x.id] || 0) > 0).length;
+  const ptVal = overridePoints != null ? overridePoints : state.save.points;
   document.getElementById('overlay-top-col').textContent = ownedTotal.toLocaleString('ja-JP');
-  document.getElementById('overlay-top-pt').textContent = state.save.points.toLocaleString('ja-JP');
+  document.getElementById('overlay-top-pt').textContent = ptVal.toLocaleString('ja-JP');
+}
+
+/**
+ * 獲得ポイントを「図鑑 (数字)」の左へ表示し、総ptピルへ吸い込むスキップ可能演出
+ */
+function playPointsAbsorption({ totalPts, startPoints, endPoints }) {
+  cancelPointsAbsorption();
+
+  const overlay = document.getElementById('gacha-overlay');
+  const gainEl = document.getElementById('overlay-pt-gain');
+  const ptPillEl = document.getElementById('overlay-pt-pill');
+  const ptNumEl = document.getElementById('overlay-top-pt');
+  if (!gainEl || !ptPillEl || !ptNumEl) return;
+
+  const finalPts = Math.max(0, Number(endPoints) || 0);
+  const gained = Math.max(0, Number(totalPts) || 0);
+  if (gained <= 0) {
+    gainEl.classList.add('hidden');
+    ptNumEl.textContent = finalPts.toLocaleString('ja-JP');
+    return;
+  }
+
+  const initialPts = Math.max(0, Number(startPoints) || 0);
+  let finished = false;
+  let holdTimer = null;
+  let pulseTimer = null;
+  let countRaf = null;
+  let flightAnim = null;
+
+  const finishImmediately = () => {
+    if (finished) return;
+    finished = true;
+    clearTimeout(holdTimer);
+    clearTimeout(pulseTimer);
+    if (countRaf) cancelAnimationFrame(countRaf);
+    if (flightAnim) {
+      try {
+        flightAnim.cancel();
+      } catch {
+        // Ignore
+      }
+    }
+    if (overlay) overlay.removeEventListener('click', onSkipClick, true);
+    gainEl.classList.add('hidden');
+    gainEl.classList.remove('is-entering');
+    gainEl.style.transform = '';
+    gainEl.style.opacity = '';
+    ptPillEl.classList.remove('is-absorbing');
+    ptNumEl.textContent = finalPts.toLocaleString('ja-JP');
+    if (activePtCleanup === finishImmediately) activePtCleanup = null;
+  };
+
+  const onSkipClick = (e) => {
+    if (e.target.closest('#btn-multi-skip-flip') || e.target.closest('.flip-face-back')) return;
+    finishImmediately();
+  };
+
+  activePtCleanup = finishImmediately;
+
+  ptNumEl.textContent = initialPts.toLocaleString('ja-JP');
+  gainEl.textContent = `+${gained.toLocaleString('ja-JP')}pt`;
+  gainEl.style.transform = '';
+  gainEl.style.opacity = '';
+  gainEl.classList.remove('hidden', 'is-entering');
+  void gainEl.offsetWidth;
+  gainEl.classList.add('is-entering');
+
+  if (overlay) overlay.addEventListener('click', onSkipClick, true);
+
+  holdTimer = setTimeout(() => {
+    if (finished) return;
+
+    const gainRect = gainEl.getBoundingClientRect();
+    const ptRect = ptPillEl.getBoundingClientRect();
+    const dx = ptRect.left + ptRect.width / 2 - (gainRect.left + gainRect.width / 2);
+    const dy = ptRect.top + ptRect.height / 2 - (gainRect.top + gainRect.height / 2);
+
+    const onAbsorbImpact = () => {
+      if (finished) return;
+      gainEl.classList.add('hidden');
+      gainEl.classList.remove('is-entering');
+      sfx.playPointAbsorb();
+      ptPillEl.classList.add('is-absorbing');
+
+      const countStart = performance.now();
+      const countDur = 240;
+      const stepCount = (now) => {
+        if (finished) return;
+        const p = Math.min(1, (now - countStart) / countDur);
+        const eased = 1 - Math.pow(1 - p, 3);
+        const curVal = Math.round(initialPts + (finalPts - initialPts) * eased);
+        ptNumEl.textContent = curVal.toLocaleString('ja-JP');
+        if (p < 1) {
+          countRaf = requestAnimationFrame(stepCount);
+        } else {
+          ptNumEl.textContent = finalPts.toLocaleString('ja-JP');
+        }
+      };
+      countRaf = requestAnimationFrame(stepCount);
+
+      pulseTimer = setTimeout(() => {
+        finishImmediately();
+      }, 280);
+    };
+
+    if (typeof gainEl.animate === 'function') {
+      flightAnim = gainEl.animate(
+        [
+          { transform: 'translate(0px, 0px) scale(1)', opacity: 1, offset: 0 },
+          { transform: `translate(${(dx * 0.45).toFixed(1)}px, ${(dy - 10).toFixed(1)}px) scale(0.92)`, opacity: 0.96, offset: 0.45 },
+          { transform: `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(0.32)`, opacity: 0, offset: 1 }
+        ],
+        {
+          duration: 420,
+          easing: 'cubic-bezier(0.55, 0.05, 0.78, 0.25)',
+          fill: 'forwards'
+        }
+      );
+      flightAnim.onfinish = onAbsorbImpact;
+    } else {
+      onAbsorbImpact();
+    }
+  }, 460);
 }
 
 export function updateSingleRevealFavButton(state) {
@@ -732,28 +871,32 @@ export function buildDiscordShareText(state, { type, item, results, totalMetric,
 
 /**
  * 3フェーズ開封シアター演出
- * - 開封前 (phase-pre): 黒背景 + 白パック + レア度色の縁取りブラー
- * - 開封中 (phase-opening): 縁取りブラーを大きく拡大すると同時に中心から白のブラーをスタート
- * - 開封後 (phase-revealed): 白背景 + 上部中央からレア度色のブラー + SSR以上はレア度カラーの花吹雪
+ * - 開封前 (phase-pre): 黒背景 + 白パック + レア度色の縁取りブラー（クリックで即スキップ可能）
+ * - 開封中 (phase-opening): 昇格時は効果音とともに後ろのブラー色が変化 → 縁取りブラー拡大＆白ブラー開始
+ * - 開封後 (phase-revealed): 白背景 + 上部中央からレア度色のブラー + +pt吸収演出 + SSR以上は花吹雪
  */
-export async function playGachaTheater(state, { results, bestRarity, animMode, triggerPromo, totalMetric, isNewBest }) {
+export async function playGachaTheater(
+  state,
+  { results, totalPts = 0, pointsBeforeGain = null, bestRarity, animMode, triggerPromo, totalMetric, isNewBest }
+) {
   const overlay = document.getElementById('gacha-overlay');
   const topBar = document.getElementById('overlay-top-bar');
   const topBlur = document.getElementById('top-rarity-blur');
   const whiteBloom = document.getElementById('center-white-bloom');
   const edgeGlow = document.getElementById('pack-edge-glow');
+  const edgeGlowNext = document.getElementById('pack-edge-glow-next');
   const packStage = document.getElementById('overlay-pack-stage');
   const singleStage = document.getElementById('overlay-single-stage');
   const multiStage = document.getElementById('overlay-multi-stage');
   const packBox = document.getElementById('overlay-pack-box');
   const packTop = document.getElementById('overlay-pack-top');
   const tearLine = document.getElementById('overlay-tear-line');
-  const promoBadge = document.getElementById('overlay-promo-badge');
-  const lightning = document.getElementById('promo-lightning');
   const statusText = document.getElementById('overlay-status-text');
   const skipFlipBtn = document.getElementById('btn-multi-skip-flip');
   const btnAgain1 = document.getElementById('btn-overlay-again-1');
   const btnAgain10 = document.getElementById('btn-overlay-again-10');
+
+  cancelPointsAbsorption();
 
   const setAgainLocked = (btn, locked) => {
     if (!btn) return;
@@ -775,81 +918,129 @@ export async function playGachaTheater(state, { results, bestRarity, animMode, t
   topBar.classList.add('hidden');
   topBlur.className = 'top-rarity-blur';
   whiteBloom.className = 'center-white-bloom';
+  edgeGlow.className = 'pack-edge-glow edge-glow-N';
+  edgeGlowNext.className = 'pack-edge-glow pack-edge-glow-next';
   singleStage.classList.add('hidden');
   multiStage.classList.add('hidden');
-  promoBadge.classList.add('hidden');
-  promoBadge.classList.remove('anim-promo');
-  lightning.classList.add('hidden');
-  lightning.classList.remove('anim-lightning');
   packBox.classList.remove('anim-shake');
   packTop.classList.remove('anim-top-fly');
   tearLine.classList.remove('anim-tear');
   tearLine.style.width = '0%';
 
+  const isSrPlus = HIGH_RARITIES.includes(bestRarity);
+  // 演出設定: all (全部見る) / sr_plus (SR以上だけ) / skip (とばす)
+  const shouldPlayTheater = animMode === 'all' || (animMode === 'sr_plus' && isSrPlus);
   const fakeRarity = triggerPromo ? (Math.random() < 0.5 ? 'R' : 'SR') : bestRarity;
 
-  if (animMode !== 'skip') {
-    const spd = animMode === 'short' ? 0.5 : 1;
+  if (shouldPlayTheater) {
+    let packSkipped = false;
+    let cancelPackWait = null;
 
-    // Phase 1 (開封前): 黒背景に白いパック＋レア度色の縁取りブラー
-    packStage.classList.remove('hidden');
-    statusText.textContent = 'パック開封中...';
-    edgeGlow.className = `pack-edge-glow edge-glow-${fakeRarity}`;
-    packBox.style.setProperty('--pack-glow-color', RARITY_META[fakeRarity].glowRgba);
+    const onSkipPackClick = (e) => {
+      if (e.target.closest('#btn-overlay-close-top')) return;
+      packSkipped = true;
+      if (cancelPackWait) cancelPackWait();
+    };
 
-    void packBox.offsetWidth;
-    await sleep(220 * spd);
+    const waitPack = (ms) =>
+      new Promise((resolve) => {
+        if (packSkipped || overlay.classList.contains('hidden')) {
+          resolve();
+          return;
+        }
+        const timer = setTimeout(() => {
+          cancelPackWait = null;
+          resolve();
+        }, ms);
+        cancelPackWait = () => {
+          clearTimeout(timer);
+          cancelPackWait = null;
+          resolve();
+        };
+      });
 
-    // Phase 2 (開封中): 振動 → カット → (昇格時は稲妻) → 縁取りブラー拡大 & 中心から白ブラー同時拡大
-    overlay.classList.remove('phase-pre');
-    overlay.classList.add('phase-opening');
+    overlay.classList.add('is-pack-skippable');
+    overlay.addEventListener('click', onSkipPackClick);
 
-    sfx.playCharge();
-    if (particles) particles.emitChargeMotes(fakeRarity, 22);
-    packBox.classList.add('anim-shake');
-    await sleep(460 * spd);
+    try {
+      // Phase 1 (開封前): 黒背景に白いパック＋レア度色の縁取りブラー
+      packStage.classList.remove('hidden');
+      statusText.textContent = 'クリックでスキップ';
+      edgeGlow.className = `pack-edge-glow edge-glow-${fakeRarity}`;
+      packBox.style.setProperty('--pack-glow-color', RARITY_META[fakeRarity].glowRgba);
 
-    sfx.playTear();
-    tearLine.classList.add('anim-tear');
-    await sleep(180 * spd);
-    packTop.classList.add('anim-top-fly');
-    if (particles) particles.emitBurst(fakeRarity, 0.55);
-    await sleep(220 * spd);
+      void packBox.offsetWidth;
+      await waitPack(220);
 
-    if (triggerPromo) {
-      statusText.textContent = '……！？';
-      sfx.playHeartbeat();
-      await sleep(400 * spd);
+      if (!packSkipped && !overlay.classList.contains('hidden')) {
+        // Phase 2 (開封中): 振動 → カット → (昇格時は後ろのブラー色が効果音とともに変化) → 拡大＆白ブラー
+        overlay.classList.remove('phase-pre');
+        overlay.classList.add('phase-opening');
 
-      sfx.playPromotion();
-      overlay.classList.add('is-screen-shaking');
-      lightning.classList.remove('hidden');
-      lightning.classList.add('anim-lightning');
+        sfx.playCharge();
+        if (particles) particles.emitChargeMotes(fakeRarity, 22);
+        packBox.classList.add('anim-shake');
+        await waitPack(460);
+      }
 
-      edgeGlow.className = `pack-edge-glow edge-glow-${bestRarity}`;
-      packBox.style.setProperty('--pack-glow-color', RARITY_META[bestRarity].glowRgba);
-      promoBadge.textContent = `⚡ ${fakeRarity} → ${bestRarity} 昇格!! ⚡`;
-      promoBadge.classList.remove('hidden');
-      promoBadge.classList.add('anim-promo');
-      statusText.textContent = `${bestRarity} に逆転昇格!!`;
-      if (particles) particles.emitBurst(bestRarity, 1.0);
+      if (!packSkipped && !overlay.classList.contains('hidden')) {
+        sfx.playTear();
+        tearLine.classList.add('anim-tear');
+        await waitPack(180);
+      }
 
-      await sleep(540 * spd);
-      lightning.classList.add('hidden');
-      overlay.classList.remove('is-screen-shaking');
+      if (!packSkipped && !overlay.classList.contains('hidden')) {
+        packTop.classList.add('anim-top-fly');
+        if (particles) particles.emitBurst(fakeRarity, 0.55);
+        await waitPack(220);
+      }
+
+      if (triggerPromo && !packSkipped && !overlay.classList.contains('hidden')) {
+        // 雷や文字は出さず、効果音とともに後ろのブラーの色が上位レア度カラーへ変化
+        await waitPack(160);
+        if (!packSkipped && !overlay.classList.contains('hidden')) {
+          sfx.playPromotion();
+          edgeGlowNext.className = `pack-edge-glow pack-edge-glow-next edge-glow-${bestRarity} is-active is-promoting`;
+          packBox.style.setProperty('--pack-glow-color', RARITY_META[bestRarity].glowRgba);
+          if (particles) particles.emitBurst(bestRarity, 0.9);
+          await waitPack(560);
+        }
+      }
+
+      if (!packSkipped && !overlay.classList.contains('hidden')) {
+        // 縁取りブラーの範囲を大きくすると同時に、中心から白のブラーをスタート
+        if (triggerPromo) {
+          edgeGlow.className = `pack-edge-glow edge-glow-${bestRarity}`;
+          edgeGlowNext.className = `pack-edge-glow pack-edge-glow-next edge-glow-${bestRarity} is-active`;
+          void edgeGlowNext.offsetWidth;
+        }
+        edgeGlow.classList.add('is-expanding');
+        edgeGlowNext.classList.add('is-expanding');
+        whiteBloom.classList.add('is-blooming');
+        await waitPack(520);
+      }
+    } finally {
+      overlay.removeEventListener('click', onSkipPackClick);
+      overlay.classList.remove('is-pack-skippable');
     }
 
-    // 縁取りブラーの範囲を大きくすると同時に、中心から白のブラーをスタート
-    edgeGlow.classList.add('is-expanding');
-    whiteBloom.classList.add('is-blooming');
-    await sleep(520 * spd);
+    if (overlay.classList.contains('hidden')) {
+      setAgainLocked(btnAgain1, false);
+      setAgainLocked(btnAgain10, false);
+      return;
+    }
 
     // Phase 3 (開封後): 白背景に切り替え + 上部中央からレア度色のブラー
     packStage.classList.add('hidden');
-    overlay.classList.remove('phase-opening');
+    overlay.classList.remove('phase-pre', 'phase-opening');
     overlay.classList.add('phase-revealed');
     topBlur.className = `top-rarity-blur top-blur-${bestRarity}`;
-    whiteBloom.classList.add('is-fading');
+    if (packSkipped) {
+      whiteBloom.className = 'center-white-bloom';
+      if (particles) particles.clear();
+    } else {
+      whiteBloom.classList.add('is-fading');
+    }
   } else {
     packStage.classList.add('hidden');
     overlay.classList.remove('phase-pre');
@@ -857,8 +1048,13 @@ export async function playGachaTheater(state, { results, bestRarity, animMode, t
     topBlur.className = `top-rarity-blur top-blur-${bestRarity}`;
   }
 
-  updateOverlayTopBar(state);
+  const startPts = pointsBeforeGain != null ? pointsBeforeGain : Math.max(0, state.save.points - totalPts);
+  updateOverlayTopBar(state, totalPts > 0 ? startPts : state.save.points);
   topBar.classList.remove('hidden');
+
+  if (totalPts > 0) {
+    playPointsAbsorption({ totalPts, startPoints: startPts, endPoints: state.save.points });
+  }
 
   const waitEffectOrCooldown = async (minMs = 540, maxMs = 800) => {
     const start = Date.now();
@@ -878,7 +1074,7 @@ export async function playGachaTheater(state, { results, bestRarity, animMode, t
   if (results.length === 1) {
     const res = results[0];
     sfx.playReveal(bestRarity);
-    const hasHighEffect = ['SR', 'SSR', 'UR', 'LR'].includes(bestRarity);
+    const hasHighEffect = HIGH_RARITIES.includes(bestRarity);
     if (particles) {
       particles.clear();
       if (CONFETTI_RARITIES.includes(bestRarity)) {
@@ -887,10 +1083,6 @@ export async function playGachaTheater(state, { results, bestRarity, animMode, t
         particles.emitBurst(bestRarity, 0.55);
       }
     }
-
-    const promoTag = document.getElementById('single-promo-tag');
-    promoTag.textContent = `${fakeRarity} → ${bestRarity} 逆転昇格で獲得！`;
-    promoTag.classList.toggle('hidden', !triggerPromo);
 
     document.getElementById('single-card-slot').innerHTML = renderTcgCard(state, res.type, res.item, {
       isNew: res.isNew,
@@ -914,7 +1106,7 @@ export async function playGachaTheater(state, { results, bestRarity, animMode, t
     }
     setAgainLocked(btnAgain1, false);
   } else {
-    const instant = animMode === 'skip';
+    const instant = !shouldPlayTheater;
     const isVideo = results[0]?.type === 'video';
     const sumFmt = formatHeroMetric(totalMetric || 0, isVideo);
     const newCount = results.filter((r) => r.isNew).length;
@@ -950,7 +1142,7 @@ export async function playGachaTheater(state, { results, bestRarity, animMode, t
     skipFlipBtn.addEventListener('click', onSkip, { once: true });
 
     const slots = Array.from(grid.querySelectorAll('.flip-slot'));
-    const stepMs = animMode === 'short' ? 75 : 145;
+    const stepMs = 145;
 
     for (let i = 0; i < slots.length; i++) {
       if (overlay.classList.contains('hidden')) break;

@@ -94,14 +94,39 @@ export const POINT_PULL_COSTS = {
   UR: 500
 };
 
-/** 動画モード用パック（全動画＋再生回数帯別5パック） */
+/** PeerTube 公式カテゴリ定義（ID 1〜18） */
+export const PEERTUBE_CATEGORIES = {
+  1: { name: '音楽', sub: 'Music' },
+  2: { name: '映画', sub: 'Films' },
+  3: { name: '乗り物', sub: 'Vehicles' },
+  4: { name: 'アート', sub: 'Art' },
+  5: { name: 'スポーツ', sub: 'Sports' },
+  6: { name: '旅行', sub: 'Travels' },
+  7: { name: 'ゲーム', sub: 'Gaming' },
+  8: { name: '人物', sub: 'People' },
+  9: { name: 'コメディ', sub: 'Comedy' },
+  10: { name: 'エンタメ', sub: 'Entertainment' },
+  11: { name: 'ニュース・政治', sub: 'News & Politics' },
+  12: { name: 'ハウツー', sub: 'How To' },
+  13: { name: '教育', sub: 'Education' },
+  14: { name: '社会活動', sub: 'Activism' },
+  15: { name: '科学・技術', sub: 'Science & Technology' },
+  16: { name: '動物', sub: 'Animals' },
+  17: { name: 'キッズ', sub: 'Kids' },
+  18: { name: '料理', sub: 'Food' }
+};
+
+/** 動画モード用パック（全動画＋PeerTubeジャンル準拠カテゴリ＋その他） */
 export const VIDEO_PACKS = [
-  { id: 'all', name: '全動画', vol: 'ALL', sub: 'すべての再生数帯' },
-  { id: 't0', name: '発掘', vol: 'TIER 1', sub: '再生数帯 1' },
-  { id: 't1', name: '隠れ名作', vol: 'TIER 2', sub: '再生数帯 2' },
-  { id: 't2', name: '注目', vol: 'TIER 3', sub: '再生数帯 3' },
-  { id: 't3', name: '人気', vol: 'TIER 4', sub: '再生数帯 4' },
-  { id: 't4', name: '殿堂', vol: 'TIER 5', sub: '再生数帯 5' }
+  { id: 'all', name: '全動画', vol: 'ALL', sub: 'すべてのジャンル' },
+  ...Object.entries(PEERTUBE_CATEGORIES).map(([id, meta]) => ({
+    id: `cat_${id}`,
+    categoryId: Number(id),
+    name: meta.name,
+    vol: `CAT ${id}`,
+    sub: meta.sub
+  })),
+  { id: 'cat_other', categoryId: null, name: 'その他', vol: 'OTHER', sub: 'カテゴリ未設定' }
 ];
 
 /** 人物モード用パック（全ジャンル＋カテゴリ別5パック） */
@@ -123,8 +148,8 @@ export const PRIVACY_BADGE = {
 
 export const ANIM_MODES = [
   { id: 'all', label: '演出：全部見る ▸' },
-  { id: 'short', label: '演出：短縮 ▸' },
-  { id: 'skip', label: '演出：スキップ ▸' }
+  { id: 'sr_plus', label: '演出：SR以上だけ ▸' },
+  { id: 'skip', label: '演出：とばす ▸' }
 ];
 
 export const PRESET_INSTANCES = [
@@ -193,7 +218,7 @@ export const ACHIEVEMENTS = [
   },
 
   { id: 'unlock_10', cat: 'play', title: '10連解禁', desc: '10連ガチャを解放する', reward: 30, max: 1, prog: (s) => (s.unlockedMulti ? 1 : 0) },
-  { id: 'unlock_vpack', cat: 'play', title: '再生数帯開拓', desc: '動画パックを1つ解放する', reward: 30, max: 1, prog: (s) => s.unlockedVideoPacks.length },
+  { id: 'unlock_vpack', cat: 'play', title: '動画ジャンル開拓', desc: '動画パックを1つ解放する', reward: 30, max: 1, prog: (s) => s.unlockedVideoPacks.length },
   { id: 'unlock_ppack', cat: 'play', title: 'ジャンル開拓', desc: '人物パックを1つ解放する', reward: 30, max: 1, prog: (s) => s.unlockedPersonPacks.length },
   {
     id: 'fav_5',
