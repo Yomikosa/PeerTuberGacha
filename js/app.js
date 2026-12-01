@@ -13,7 +13,7 @@ import {
   ANIM_MODES,
   ACHIEVEMENTS
 } from './constants.js';
-import { classifyVideos, classifyPersons, drawOne } from './classifier.js';
+import { classifyVideos, classifyPersons, drawOne, reconcileWeeklyRankings } from './classifier.js';
 import {
   normalizeHost,
   isValidHost,
@@ -29,7 +29,8 @@ import {
   persistEncryptedSave,
   purgeLegacyPlaintextStorage,
   loadDevicePrefs,
-  saveDevicePrefs
+  saveDevicePrefs,
+  recordRecentLogin
 } from './storage.js';
 import { sfx } from './sfx.js';
 import {
@@ -43,6 +44,7 @@ import {
   getPackPool,
   updateSoundIcon,
   wipeAuthenticatedDom,
+  renderGateRecentLogins,
   clearOverlayParticles,
   renderAllUI,
   renderCollection,
@@ -118,7 +120,7 @@ function showLoginGate() {
   document.getElementById('app').classList.add('hidden');
   document.getElementById('login-gate').classList.remove('hidden');
   const prefs = loadDevicePrefs();
-  document.getElementById('gate-local-only').checked = prefs.localOnly;
+  renderGateRecentLogins(prefs.recentLogins);
 }
 
 function showAppShell() {
@@ -215,7 +217,7 @@ function switchMode(nextMode, swipeDirection = null) {
   }
 }
 
-async function applyConnectedInstance({ host, instanceInfo, token, authProfile, localOnly, rawVideos, rawPersons }) {
+async function applyConnectedInstance({ host, instanceInfo, token, authProfile, rawVideos, rawPersons }) {
   if (state.host && state.host !== host) {
     mediaLoader.revokeAll();
   }
@@ -224,16 +226,26 @@ async function applyConnectedInstance({ host, instanceInfo, token, authProfile, 
   state.authToken = token;
   state.authProfile = authProfile;
   state.authUser = authProfile.username;
-  state.localOnly = localOnly;
+  state.localOnly = true;
   state.rawVideos = rawVideos;
   state.rawPersons = rawPersons;
 
-  const classifiedVideos = classifyVideos(rawVideos);
-  state.videos = classifiedVideos.videos;
-  state.tierRanges = classifiedVideos.tierRanges;
-  state.persons = classifyPersons(rawPersons);
-
   const { save, tampered } = await loadEncryptedSave(host, authProfile);
+  const hadPriorSnapshot = Boolean(save.rankSnapshot && save.rankSnapshot.checkedAt);
+
+  const classifiedVideos = classifyVideos(rawVideos);
+  const freshPersons = classifyPersons(rawPersons);
+  const weekly = reconcileWeeklyRankings(
+    classifiedVideos.videos,
+    freshPersons,
+    classifiedVideos.tierRanges,
+    save.rankSnapshot
+  );
+
+  save.rankSnapshot = weekly.rankSnapshot;
+  state.videos = weekly.videos;
+  state.tierRanges = weekly.tierRanges;
+  state.persons = weekly.persons;
   state.save = save;
   state.selectedVideoPack = 'all';
   state.selectedPersonPack = 'all';
@@ -241,15 +253,16 @@ async function applyConnectedInstance({ host, instanceInfo, token, authProfile, 
   state.colPage = 1;
 
   await saveCurrentProgress();
-  saveDevicePrefs({ localOnly });
+  recordRecentLogin({ host, name: instanceInfo.name, username: authProfile.username });
 
   document.getElementById('input-instance-host').value = host;
-  document.getElementById('input-local-only').checked = localOnly;
   showAppShell();
   renderAllUI(state);
 
   if (tampered) {
     showToast('保存データの改ざんまたは破損を検出したため、記録を初期化しました');
+  } else if (weekly.updated && hadPriorSnapshot) {
+    showToast('1週間経過したため、最新データでランク設定を更新しました');
   }
 }
 
@@ -330,7 +343,7 @@ async function authenticateAndConnect({
 
     const { videos, persons } = await fetchInstanceCatalog({
       host,
-      localOnly,
+      localOnly: true,
       token,
       onProgress: (msg) => setBannerStatus(statusElId, 'loading', msg)
     });
@@ -340,7 +353,6 @@ async function authenticateAndConnect({
       instanceInfo,
       token,
       authProfile,
-      localOnly,
       rawVideos: videos,
       rawPersons: persons
     });
@@ -628,7 +640,7 @@ function initEvents() {
     return null;
   };
 
-  document.addEventListener('pointermove', (e) => {
+  window.addEventListener('pointermove', (e) => {
     if (e.pointerType === 'touch') return;
     const card = getActiveTiltCard();
     if (!card) return;
@@ -666,7 +678,22 @@ function initEvents() {
       return;
     }
 
-    // ログインゲートのクイック入力・保存済みインスタンス選択
+    // 前回ログインしたインスタンスの選択（URL＆ユーザー名を入力してパスワード入力欄へ移動）
+    const recentBtn = e.target.closest('[data-recent-host]');
+    if (recentBtn) {
+      document.getElementById('gate-host').value = recentBtn.dataset.recentHost || '';
+      document.getElementById('gate-auth-user').value = recentBtn.dataset.recentUser || '';
+      state.gateAuthTab = 'password';
+      document.querySelectorAll('.gate-auth-tab').forEach((b) => b.classList.toggle('is-active', b.dataset.gateAuthTab === 'password'));
+      document.getElementById('gate-auth-panel-password').classList.remove('hidden');
+      document.getElementById('gate-auth-panel-token').classList.add('hidden');
+      const passEl = document.getElementById('gate-auth-pass');
+      passEl.value = '';
+      passEl.focus();
+      return;
+    }
+
+    // ログインゲートのクイック入力
     const gatePreset = e.target.closest('[data-gate-preset]');
     if (gatePreset) {
       const input = document.getElementById('gate-host');
@@ -783,7 +810,7 @@ function initEvents() {
     e.preventDefault();
     await authenticateAndConnect({
       rawHost: document.getElementById('gate-host').value,
-      localOnly: document.getElementById('gate-local-only').checked,
+      localOnly: true,
       authTab: state.gateAuthTab,
       username: document.getElementById('gate-auth-user').value,
       password: document.getElementById('gate-auth-pass').value,
@@ -1085,7 +1112,7 @@ function initEvents() {
   document.getElementById('btn-resync-current').addEventListener('click', async () => {
     const ok = await authenticateAndConnect({
       rawHost: state.host,
-      localOnly: document.getElementById('input-local-only').checked,
+      localOnly: true,
       authTab: state.modalAuthTab,
       statusElId: 'instance-status',
       buttonEl: document.getElementById('btn-resync-current'),
@@ -1104,7 +1131,7 @@ function initEvents() {
 
     const ok = await authenticateAndConnect({
       rawHost: targetHost,
-      localOnly: document.getElementById('input-local-only').checked,
+      localOnly: true,
       authTab: state.modalAuthTab,
       username: document.getElementById('input-auth-user').value,
       password: document.getElementById('input-auth-pass').value,
@@ -1146,7 +1173,7 @@ window.addEventListener('DOMContentLoaded', () => {
   const prefs = loadDevicePrefs();
   state.animModeIdx = Math.min(Math.max(0, prefs.animModeIdx || 0), ANIM_MODES.length - 1);
   state.mode = prefs.lastMode || 'video';
-  state.localOnly = prefs.localOnly;
+  state.localOnly = true;
   document.getElementById('anim-mode-text').textContent = ANIM_MODES[state.animModeIdx].label;
 
   initEvents();

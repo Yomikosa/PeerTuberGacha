@@ -2106,7 +2106,7 @@ a:focus-visible {
 }
 
 .anim-flip {
-  animation: cardFlipReveal 0.54s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: cardFlipReveal 0.54s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 @keyframes lightningFlash {
@@ -5092,6 +5092,131 @@ a:focus-visible {
     padding: 2px 4px;
     font-size: 10.5px;
   }
+}
+
+/* ==========================================================================
+   10. LOGIN GATE FEATURE LINKS, PREVIOUS LOGIN QUICK-PICK, 3D TILT & COOLDOWN
+   ========================================================================== */
+.gate-feature-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.gate-credit-link {
+  color: var(--text-primary);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  word-break: break-all;
+  transition: color 0.15s ease;
+}
+
+.gate-credit-link:hover {
+  color: var(--accent-red);
+}
+
+.gate-recent-wrap {
+  background: #fafafa;
+  border: 1px solid var(--border-hairline);
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gate-recent-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.gate-recent-hint {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-tertiary);
+}
+
+.gate-recent-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.recent-login-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid var(--border-hairline);
+  text-align: left;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+.recent-login-btn:hover {
+  background: var(--bg-subtle);
+  border-color: var(--border-strong);
+}
+
+.recent-login-btn:active {
+  transform: scale(0.985);
+}
+
+.recent-login-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--text-primary);
+  line-height: 1.3;
+}
+
+.recent-login-sub {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-tertiary);
+  line-height: 1.3;
+  margin-top: 1px;
+}
+
+.recent-login-cta {
+  flex-shrink: 0;
+  padding: 3px 9px;
+  border-radius: var(--radius-full);
+  background: #111114;
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
+/* Wrapper isolates 1-shot flip animation from .holo-tilt-card cursor 3D transform */
+.card-flip-wrap {
+  width: 100%;
+  transform-style: preserve-3d;
+}
+
+.holo-tilt-card {
+  transition: transform 0.08s ease-out;
+  will-change: transform;
+}
+
+/* Unmistakable locked state while reveal effect or 0.8s cooldown is active */
+.reveal-again-btn {
+  transition: background 0.15s ease, transform 0.12s ease, opacity 0.18s ease;
+}
+
+.reveal-again-btn.is-cooldown,
+.reveal-again-btn:disabled {
+  opacity: 0.36;
+  pointer-events: none;
+  cursor: not-allowed;
+  transform: none;
 }
 
 

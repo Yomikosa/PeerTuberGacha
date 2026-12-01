@@ -2,7 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { RARITY_ORDER } from '../js/constants.js';
-import { buildRaritySlots, classifyVideos, classifyPersons, drawOne } from '../js/classifier.js';
+import {
+  buildRaritySlots,
+  classifyVideos,
+  classifyPersons,
+  drawOne,
+  reconcileWeeklyRankings,
+  RANK_UPDATE_INTERVAL_MS
+} from '../js/classifier.js';
 import {
   createEmptySave,
   loadEncryptedSave,
@@ -10,7 +17,8 @@ import {
   clearEncryptedSave,
   purgeLegacyPlaintextStorage,
   loadDevicePrefs,
-  saveDevicePrefs
+  saveDevicePrefs,
+  recordRecentLogin
 } from '../js/storage.js';
 import {
   normalizeHost,
@@ -196,16 +204,71 @@ test('login-bound AES-256-GCM vault encrypts all play data, blocks unauthenticat
   assert.equal(store.getItem('ptg_instance_index_v1'), null);
   assert.equal(store.getItem('ptg_enc_catalog_v1_tube.example'), null);
 
-  // Device prefs only store non-sensitive UI settings (no username/host)
+  // Device prefs only store non-sensitive UI settings & recent login hints (never passwords/tokens/localOnly toggle)
   saveDevicePrefs({ animModeIdx: 1, lastMode: 'person', localOnly: false }, store);
+  recordRecentLogin({ host: 'Tube.Example', name: 'TubeEx', username: 'alice', password: 'secret', token: 'tok' }, store);
+  recordRecentLogin({ host: 'tilvids.com', name: 'TILvids', username: 'bob' }, store);
+  recordRecentLogin({ host: 'makertube.net', name: 'MakerTube', username: 'carol' }, store);
+  recordRecentLogin({ host: 'tube.example', name: 'TubeEx Updated', username: 'alice' }, store);
+  recordRecentLogin({ host: 'framatube.org', name: 'FramaTube', username: 'dave' }, store);
+
   const prefs = loadDevicePrefs(store);
   assert.equal(prefs.animModeIdx, 1);
   assert.equal(prefs.lastMode, 'person');
-  assert.equal(prefs.localOnly, false);
-  assert.equal(prefs.lastUsername, undefined);
-  assert.equal(prefs.lastHost, undefined);
+  assert.equal(prefs.localOnly, undefined);
+  assert.equal(prefs.recentLogins.length, 3);
+  assert.deepEqual(prefs.recentLogins[0], { host: 'framatube.org', name: 'FramaTube', username: 'dave' });
+  assert.deepEqual(prefs.recentLogins[1], { host: 'tube.example', name: 'TubeEx Updated', username: 'alice' });
+  assert.deepEqual(prefs.recentLogins[2], { host: 'makertube.net', name: 'MakerTube', username: 'carol' });
+  const rawPrefsStr = store.getItem('ptg_device_prefs_v2') || '';
+  assert.equal(rawPrefsStr.includes('secret'), false);
+  assert.equal(rawPrefsStr.includes('tok'), false);
 
   await clearEncryptedSave('tube.example', aliceProfile, store);
+});
+
+test('reconcileWeeklyRankings checks and refreshes rankings once every 7 days while locking ranks within the week', () => {
+  const day0 = Date.parse('2026-01-01T00:00:00Z');
+  const vRawInitial = makeSampleVideos(12);
+  const pRawInitial = makeSamplePersons(12);
+  const c1 = classifyVideos(vRawInitial);
+  const p1 = classifyPersons(pRawInitial);
+
+  // Initial run builds snapshot and marks updated=true
+  const first = reconcileWeeklyRankings(c1.videos, p1, c1.tierRanges, null, day0);
+  assert.equal(first.updated, true);
+  assert.equal(first.rankSnapshot.checkedAt, '2026-01-01T00:00:00.000Z');
+  assert.equal(first.videos[0].id, 'vid-1');
+  assert.equal(first.videos[0].rarity, 'LR');
+  assert.equal(first.persons[0].id, 'ch_1@tube.example');
+  assert.equal(first.persons[0].rarity, 'LR');
+
+  // Invert view & follower counts completely so vid-12 / ch_12 become #1 in live data
+  const vRawFlipped = vRawInitial.map((v, idx) => ({ ...v, views: (idx + 1) * 50000, likes: (idx + 1) * 500 }));
+  const pRawFlipped = pRawInitial.map((p, idx) => ({ ...p, followers: (idx + 1) * 5000, totalViews: (idx + 1) * 100000 }));
+  const c2 = classifyVideos(vRawFlipped);
+  const p2 = classifyPersons(pRawFlipped);
+  assert.equal(c2.videos[0].id, 'vid-12');
+
+  // Within 7 days (+3 days): rankings remain locked to weekly snapshot
+  const day3 = day0 + 3 * 24 * 60 * 60 * 1000;
+  const midWeek = reconcileWeeklyRankings(c2.videos, p2, c2.tierRanges, first.rankSnapshot, day3);
+  assert.equal(midWeek.updated, false);
+  assert.equal(midWeek.videos[0].id, 'vid-1');
+  assert.equal(midWeek.videos[0].rarity, 'LR');
+  assert.equal(midWeek.persons[0].id, 'ch_1@tube.example');
+  assert.equal(midWeek.persons[0].rarity, 'LR');
+  assert.deepEqual(midWeek.tierRanges, c1.tierRanges);
+
+  // At/after 7 days: rankings refresh to latest live standings
+  const day7 = day0 + RANK_UPDATE_INTERVAL_MS;
+  const refreshed = reconcileWeeklyRankings(c2.videos, p2, c2.tierRanges, first.rankSnapshot, day7);
+  assert.equal(refreshed.updated, true);
+  assert.equal(refreshed.rankSnapshot.checkedAt, '2026-01-08T00:00:00.000Z');
+  assert.equal(refreshed.videos[0].id, 'vid-12');
+  assert.equal(refreshed.videos[0].rarity, 'LR');
+  assert.equal(refreshed.persons[0].id, 'ch_12@tube.example');
+  assert.equal(refreshed.persons[0].rarity, 'LR');
 });
 
 test('fetchInstanceConfig extracts official instance name and ordered logo candidates', async () => {
@@ -355,7 +418,7 @@ test('mandatory authentication enforcement, OAuth 2FA detection, and multi-sourc
 
   const { videos, persons } = await fetchInstanceCatalog({
     host: 'tube.example',
-    localOnly: true,
+    localOnly: false, // Ignored: local-only is permanently enforced
     token: 'tok123',
     fetchImpl: mockFetchCatalog,
     requestDelayMs: 0

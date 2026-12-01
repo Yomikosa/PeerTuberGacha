@@ -274,3 +274,77 @@ export function drawOne(pool, ownedMap, opts = {}, rng = Math.random) {
   const bucket = grouped[chosen];
   return bucket[Math.floor(rng() * bucket.length)];
 }
+
+export const RANK_UPDATE_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000; // 1週間
+
+/**
+ * ランク設定を1週間に1回チェックして更新する
+ * - 初回または前回チェックから7日以上経過していれば最新データでランク表を更新
+ * - 7日未満であれば保存済みのランク表（No / レアリティ / パック / 再生数帯）を維持
+ */
+export function reconcileWeeklyRankings(freshVideos, freshPersons, freshTierRanges, existingSnapshot, nowMs = Date.now()) {
+  const checkedMs = existingSnapshot && existingSnapshot.checkedAt ? Date.parse(existingSnapshot.checkedAt) : NaN;
+  const needsUpdate = !Number.isFinite(checkedMs) || nowMs - checkedMs >= RANK_UPDATE_INTERVAL_MS;
+
+  if (needsUpdate) {
+    const vMap = {};
+    (freshVideos || []).forEach((v) => {
+      vMap[v.id] = [v.no, v.rarity, v.pack];
+    });
+    const pMap = {};
+    (freshPersons || []).forEach((p) => {
+      pMap[p.id] = [p.no, p.rarity, p.pack];
+    });
+    const nextSnapshot = {
+      checkedAt: new Date(nowMs).toISOString(),
+      tierRanges: { ...(freshTierRanges || {}) },
+      videos: vMap,
+      persons: pMap
+    };
+    return {
+      videos: freshVideos,
+      persons: freshPersons,
+      tierRanges: freshTierRanges,
+      rankSnapshot: nextSnapshot,
+      updated: true
+    };
+  }
+
+  const lockedVideos = (freshVideos || []).map((v) => {
+    const entry = existingSnapshot.videos && existingSnapshot.videos[v.id];
+    if (!entry) return v;
+    return {
+      ...v,
+      no: Number(entry[0]) || v.no,
+      rarity: entry[1] || v.rarity,
+      pack: entry[2] || v.pack
+    };
+  });
+  lockedVideos.sort((a, b) => a.no - b.no || String(a.id).localeCompare(String(b.id)));
+
+  const lockedPersons = (freshPersons || []).map((p) => {
+    const entry = existingSnapshot.persons && existingSnapshot.persons[p.id];
+    if (!entry) return p;
+    return {
+      ...p,
+      no: Number(entry[0]) || p.no,
+      rarity: entry[1] || p.rarity,
+      pack: entry[2] || p.pack
+    };
+  });
+  lockedPersons.sort((a, b) => a.no - b.no || String(a.id).localeCompare(String(b.id)));
+
+  const lockedTierRanges =
+    existingSnapshot.tierRanges && Object.keys(existingSnapshot.tierRanges).length
+      ? { ...(freshTierRanges || {}), ...existingSnapshot.tierRanges }
+      : freshTierRanges;
+
+  return {
+    videos: lockedVideos,
+    persons: lockedPersons,
+    tierRanges: lockedTierRanges,
+    rankSnapshot: existingSnapshot,
+    updated: false
+  };
+}
+

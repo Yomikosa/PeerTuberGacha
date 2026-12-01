@@ -275,7 +275,6 @@ export async function verifyTokenAndFetchUser(host, token, fetchImpl = fetch) {
  */
 export async function fetchInstanceCatalog({
   host,
-  localOnly = true,
   token,
   onProgress = () => {},
   fetchImpl = fetch,
@@ -285,9 +284,11 @@ export async function fetchInstanceCatalog({
     throw new Error('ログインが必要です');
   }
 
+  // ローカルのみに絞る設定は常時ON固定
+  const localOnly = true;
   const origin = buildOrigin(host);
   const hostNoPort = host.replace(/:\d+$/, '');
-  const localParam = localOnly ? 'isLocal=true&' : '';
+  const localParam = 'isLocal=true&';
   const headers = { Authorization: `Bearer ${token}` };
 
   const videoMap = new Map();
@@ -488,7 +489,7 @@ export async function fetchInstanceCatalog({
       throw new Error(`データ取得に失敗しました (${firstRequestError.message})`);
     }
     if (localOnly) {
-      const err = new Error('ローカルデータが見つかりませんでした。「ローカルのみに絞る」をOFFにして再接続してみてください。');
+      const err = new Error('このインスタンスのローカル動画・チャンネルが見つかりませんでした。');
       err.isLocalEmpty = true;
       throw err;
     }

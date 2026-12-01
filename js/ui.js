@@ -224,6 +224,39 @@ export function wipeAuthenticatedDom() {
   });
 }
 
+/**
+ * 前回ログインしたインスタンス一覧をログインフォーム内のローカル絞り込み跡地へ描画
+ * ※ ホスト名・インスタンス名・ユーザー名のみ（パスワード・トークン・プレイ記録は一切含まない）
+ */
+export function renderGateRecentLogins(recentLogins) {
+  const wrap = document.getElementById('gate-recent-wrap');
+  const list = document.getElementById('gate-recent-list');
+  if (!wrap || !list) return;
+
+  if (!Array.isArray(recentLogins) || !recentLogins.length) {
+    wrap.classList.add('hidden');
+    list.innerHTML = '';
+    return;
+  }
+
+  wrap.classList.remove('hidden');
+  list.innerHTML = recentLogins
+    .map((item) => {
+      const displayName = `${item.name || item.host}ガチャ`;
+      const userSub = item.username ? `@${item.username}・${item.host}` : item.host;
+      return `
+        <button type="button" data-recent-host="${esc(item.host)}" data-recent-user="${esc(item.username || '')}" class="recent-login-btn">
+          <div style="min-width:0;">
+            <div class="recent-login-title truncate">${esc(displayName)}</div>
+            <div class="recent-login-sub truncate">${esc(userSub)}</div>
+          </div>
+          <span class="recent-login-cta">選択 ›</span>
+        </button>
+      `;
+    })
+    .join('');
+}
+
 function formatSavedTime(iso) {
   if (!iso) return '未保存';
   try {
@@ -373,7 +406,6 @@ export function renderTcgCard(
   const classes = [
     'tcg-card',
     tilt ? 'holo-tilt-card' : '',
-    flipAnim ? 'anim-flip' : '',
     clickable ? '' : 'tcg-card-static',
     `rarity-${item.rarity}`,
     isHigh ? 'card-shine' : ''
@@ -383,7 +415,7 @@ export function renderTcgCard(
 
   const detailAttrs = clickable ? `data-detail-type="${type}" data-detail-id="${esc(item.id)}"` : '';
 
-  return `
+  const cardHtml = `
     <div ${detailAttrs} class="${classes}">
       <div class="tcg-inner">
         <div class="tcg-head">
@@ -425,6 +457,8 @@ export function renderTcgCard(
       </div>
     </div>
   `;
+
+  return flipAnim ? `<div class="card-flip-wrap anim-flip">${cardHtml}</div>` : cardHtml;
 }
 
 /**
@@ -721,8 +755,14 @@ export async function playGachaTheater(state, { results, bestRarity, animMode, t
   const btnAgain1 = document.getElementById('btn-overlay-again-1');
   const btnAgain10 = document.getElementById('btn-overlay-again-10');
 
-  if (btnAgain1) btnAgain1.disabled = true;
-  if (btnAgain10) btnAgain10.disabled = true;
+  const setAgainLocked = (btn, locked) => {
+    if (!btn) return;
+    btn.disabled = locked;
+    btn.classList.toggle('is-cooldown', locked);
+  };
+
+  setAgainLocked(btnAgain1, true);
+  setAgainLocked(btnAgain10, true);
 
   const particles = getParticles();
   if (particles) {
@@ -820,9 +860,25 @@ export async function playGachaTheater(state, { results, bestRarity, animMode, t
   updateOverlayTopBar(state);
   topBar.classList.remove('hidden');
 
+  const waitEffectOrCooldown = async (minMs = 540, maxMs = 800) => {
+    const start = Date.now();
+    while (Date.now() - start < maxMs) {
+      if (overlay.classList.contains('hidden')) break;
+      const elapsed = Date.now() - start;
+      if (elapsed >= minMs && (!particles || particles.particles.length === 0)) {
+        break;
+      }
+      await sleep(35);
+    }
+  };
+
+  setAgainLocked(btnAgain1, true);
+  setAgainLocked(btnAgain10, true);
+
   if (results.length === 1) {
     const res = results[0];
     sfx.playReveal(bestRarity);
+    const hasHighEffect = ['SR', 'SSR', 'UR', 'LR'].includes(bestRarity);
     if (particles) {
       particles.clear();
       if (CONFETTI_RARITIES.includes(bestRarity)) {
@@ -852,12 +908,11 @@ export async function playGachaTheater(state, { results, bestRarity, animMode, t
     singleStage.classList.remove('hidden');
 
     // R以下（N / R）はNEW演出があっても即座に「もう1回」を押せる
-    // SR以上かつ演出ありの場合は0.8秒経過するまで「もう1回」を押せない
-    const isLowRarity = ['N', 'R'].includes(bestRarity);
-    if (!isLowRarity && animMode !== 'skip') {
-      await sleep(800);
+    // SR以上の演出がある場合は演出終了または0.8秒経過するまで「もう1回」を押せない
+    if (hasHighEffect) {
+      await waitEffectOrCooldown(540, 800);
     }
-    if (btnAgain1) btnAgain1.disabled = false;
+    setAgainLocked(btnAgain1, false);
   } else {
     const instant = animMode === 'skip';
     const isVideo = results[0]?.type === 'video';
@@ -880,13 +935,13 @@ export async function playGachaTheater(state, { results, bestRarity, animMode, t
         particles.clear();
         if (CONFETTI_RARITIES.includes(bestRarity)) {
           particles.startPetalShower(bestRarity);
+          await waitEffectOrCooldown(500, 800);
         }
       }
-      if (btnAgain10) btnAgain10.disabled = false;
+      setAgainLocked(btnAgain10, false);
       return;
     }
 
-    const flipStartAt = Date.now();
     let skipRequested = false;
     skipFlipBtn.classList.remove('hidden');
     const onSkip = () => {
@@ -898,6 +953,7 @@ export async function playGachaTheater(state, { results, bestRarity, animMode, t
     const stepMs = animMode === 'short' ? 75 : 145;
 
     for (let i = 0; i < slots.length; i++) {
+      if (overlay.classList.contains('hidden')) break;
       const slot = slots[i];
       if (skipRequested) {
         slots.forEach((s) => s.classList.add('is-revealed'));
@@ -915,17 +971,21 @@ export async function playGachaTheater(state, { results, bestRarity, animMode, t
 
     skipFlipBtn.removeEventListener('click', onSkip);
     skipFlipBtn.classList.add('hidden');
-    sfx.playReveal(bestRarity);
-    if (particles && CONFETTI_RARITIES.includes(bestRarity)) {
-      particles.startPetalShower(bestRarity);
-    }
 
-    // 演出完了または0.8秒経過するまで「もう10連」を押せない
-    const elapsed = Date.now() - flipStartAt;
-    if (elapsed < 800) {
-      await sleep(800 - elapsed);
+    if (!overlay.classList.contains('hidden')) {
+      sfx.playReveal(bestRarity);
+      if (particles && CONFETTI_RARITIES.includes(bestRarity)) {
+        particles.startPetalShower(bestRarity);
+        // 花吹雪が終わるまでもしくは0.8秒経つまで「もう10連」を押せない
+        await waitEffectOrCooldown(500, 800);
+      } else if (skipRequested) {
+        // スキップ直後のカードフリップ完了待ち
+        await waitEffectOrCooldown(460, 800);
+      } else if (bestRarity === 'SR') {
+        await waitEffectOrCooldown(Math.max(320, 480 - stepMs), 800);
+      }
     }
-    if (btnAgain10) btnAgain10.disabled = false;
+    setAgainLocked(btnAgain10, false);
   }
 }
 

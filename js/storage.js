@@ -29,11 +29,15 @@ function bytesToBase64Url(bytes) {
 }
 
 function base64UrlToBytes(str) {
-  const normalized = String(str || '').replace(/-/g, '+').replace(/_/g, '/');
+  const raw = String(str || '');
+  const normalized = raw.replace(/-/g, '+').replace(/_/g, '/');
   const pad = normalized.length % 4 ? '='.repeat(4 - (normalized.length % 4)) : '';
   const bin = atob(normalized + pad);
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  if (bytesToBase64Url(out) !== raw) {
+    throw new Error('Non-canonical base64url payload');
+  }
   return out;
 }
 
@@ -94,7 +98,18 @@ export function createEmptySave() {
     history: [],
     promoSeen: false,
     nominationUsed: false,
+    rankSnapshot: null,
     lastSavedAt: null
+  };
+}
+
+function sanitizeRankSnapshot(raw) {
+  if (!raw || typeof raw !== 'object' || typeof raw.checkedAt !== 'string') return null;
+  return {
+    checkedAt: raw.checkedAt,
+    tierRanges: raw.tierRanges && typeof raw.tierRanges === 'object' ? { ...raw.tierRanges } : {},
+    videos: raw.videos && typeof raw.videos === 'object' ? { ...raw.videos } : {},
+    persons: raw.persons && typeof raw.persons === 'object' ? { ...raw.persons } : {}
   };
 }
 
@@ -119,6 +134,7 @@ export function sanitizeSave(raw) {
     history: Array.isArray(raw.history) ? raw.history.slice(0, 100) : [],
     promoSeen: Boolean(raw.promoSeen),
     nominationUsed: Boolean(raw.nominationUsed),
+    rankSnapshot: sanitizeRankSnapshot(raw.rankSnapshot),
     lastSavedAt: typeof raw.lastSavedAt === 'string' ? raw.lastSavedAt : null
   };
 }
@@ -240,14 +256,33 @@ export async function clearEncryptedSave(host, authProfile, storage = globalThis
   }
 }
 
+function sanitizeRecentLogins(list) {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue;
+    const host = String(item.host || '').trim().toLowerCase();
+    const name = String(item.name || host).trim();
+    const username = String(item.username || '').trim();
+    if (!host) continue;
+    const key = `${host}::${username.toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ host, name: name || host, username });
+    if (out.length >= 3) break;
+  }
+  return out;
+}
+
 /**
- * 端末UI設定のみ保存（アカウント情報・ユーザー名・ホスト固有のプレイ記録は一切含まない）
+ * 端末UI設定 & 前回ログインしたインスタンス候補（パスワード・トークン・プレイ記録は一切含まない）
  */
 export function loadDevicePrefs(storage = globalThis.localStorage) {
   const defaults = {
-    localOnly: true,
     animModeIdx: 0,
-    lastMode: 'video'
+    lastMode: 'video',
+    recentLogins: []
   };
   if (!storage) return defaults;
   try {
@@ -255,9 +290,9 @@ export function loadDevicePrefs(storage = globalThis.localStorage) {
     if (!raw) return defaults;
     const parsed = JSON.parse(raw);
     return {
-      localOnly: typeof parsed.localOnly === 'boolean' ? parsed.localOnly : true,
       animModeIdx: Number.isInteger(parsed.animModeIdx) ? parsed.animModeIdx : 0,
-      lastMode: parsed.lastMode === 'person' ? 'person' : 'video'
+      lastMode: parsed.lastMode === 'person' ? 'person' : 'video',
+      recentLogins: sanitizeRecentLogins(parsed.recentLogins)
     };
   } catch {
     return defaults;
@@ -269,12 +304,28 @@ export function saveDevicePrefs(patch, storage = globalThis.localStorage) {
   try {
     const cur = loadDevicePrefs(storage);
     const next = {
-      localOnly: typeof patch.localOnly === 'boolean' ? patch.localOnly : cur.localOnly,
       animModeIdx: Number.isInteger(patch.animModeIdx) ? patch.animModeIdx : cur.animModeIdx,
-      lastMode: patch.lastMode === 'person' ? 'person' : patch.lastMode === 'video' ? 'video' : cur.lastMode
+      lastMode: patch.lastMode === 'person' ? 'person' : patch.lastMode === 'video' ? 'video' : cur.lastMode,
+      recentLogins: Array.isArray(patch.recentLogins) ? sanitizeRecentLogins(patch.recentLogins) : cur.recentLogins
     };
     storage.setItem(DEVICE_PREFS_KEY, JSON.stringify(next));
   } catch {
     // Ignore storage errors
   }
 }
+
+/**
+ * 前回ログインしたインスタンス（host / インスタンス名 / ユーザー名）を先頭に保存
+ * ※ パスワード・トークン・ポイント・所持カード等の機密情報は保存しない
+ */
+export function recordRecentLogin({ host, name, username }, storage = globalThis.localStorage) {
+  if (!storage || !host) return;
+  const cur = loadDevicePrefs(storage);
+  const entry = {
+    host: String(host).trim().toLowerCase(),
+    name: String(name || host).trim(),
+    username: String(username || '').trim()
+  };
+  saveDevicePrefs({ recentLogins: [entry, ...cur.recentLogins] }, storage);
+}
+
