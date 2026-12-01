@@ -234,7 +234,10 @@
           </div>
 
           <div class="rate-anim-pill">
-            <span>排出率 LR 0.5% ／ UR 1.5% ／ SSR 6.0% ／ SR 12.0% ／ R 30.0% ／ N 50.0%</span>
+            <span class="rate-text-block">
+              <span>排出率 LR 0.5% ／ UR 1.5% ／ SSR 6.0%</span>
+              <span class="rate-break">／ SR 12.0% ／ R 30.0% ／ N 50.0%</span>
+            </span>
             <span class="rate-divider" aria-hidden="true"></span>
             <button id="btn-anim-mode" type="button" class="anim-inline-btn">
               <span id="anim-mode-text">演出：全部見る ▸</span>
@@ -363,6 +366,37 @@
         <button id="btn-open-point-gacha" type="button" class="dock-btn-point">ポイント<br />で引く</button>
       </div>
     </div>
+
+    <!-- MOBILE FIXED BOTTOM TAB BAR (< 680px, matching mobile screenshot) -->
+    <nav id="mobile-bottom-nav" class="mobile-bottom-nav" aria-label="モバイルナビゲーション">
+      <button type="button" data-tab="gacha" class="top-nav-btn mobile-tab-btn is-active">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
+          <line x1="3.3" y1="12" x2="20.7" y2="12" />
+        </svg>
+        <span>ガチャ</span>
+      </button>
+      <button type="button" data-tab="collection" class="top-nav-btn mobile-tab-btn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3.5" y="3.5" width="7" height="7" rx="1.6" />
+          <rect x="13.5" y="3.5" width="7" height="7" rx="1.6" />
+          <rect x="3.5" y="13.5" width="7" height="7" rx="1.6" />
+          <rect x="13.5" y="13.5" width="7" height="7" rx="1.6" />
+        </svg>
+        <span>図鑑</span>
+      </button>
+      <button type="button" data-tab="achievements" class="top-nav-btn mobile-tab-btn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
+          <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
+          <path d="M4 22h16" />
+          <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
+          <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
+          <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
+        </svg>
+        <span>実績</span>
+      </button>
+    </nav>
   </div>
 
   <!-- =========================================================================

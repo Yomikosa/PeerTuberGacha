@@ -508,7 +508,9 @@ export function renderAllUI(state) {
   document.getElementById('header-instance-label').textContent = userLabel;
   document.getElementById('modal-current-conn').textContent = `${inst.name} (${state.host}) ／ ${userLabel}`;
   document.getElementById('header-points').textContent = state.save.points.toLocaleString('ja-JP');
-  document.getElementById('header-pt-dot').classList.toggle('hidden', state.save.points < 40);
+  const affordable = state.save.points >= 40;
+  document.getElementById('header-pt-dot').classList.toggle('hidden', !affordable);
+  document.getElementById('btn-header-pt').classList.toggle('is-affordable', affordable);
 
   // Sync mode chips & swipe dots
   document.querySelectorAll('.mode-btn').forEach((btn) => {

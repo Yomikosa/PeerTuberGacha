@@ -796,7 +796,7 @@ function initEvents() {
     });
   });
 
-  // 6. トップナビ・モード切替
+  // 6. トップナビ・モバイルボトムナビ・モード切替
   document.querySelectorAll('.top-nav-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       sfx.playTap();
@@ -806,7 +806,8 @@ function initEvents() {
         document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== target);
       });
       document.getElementById('bottom-dock-wrap').classList.toggle('hidden', target !== 'gacha');
-      document.querySelectorAll('.top-nav-btn').forEach((b) => b.classList.toggle('is-active', b === btn));
+      document.querySelectorAll('.top-nav-btn').forEach((b) => b.classList.toggle('is-active', b.dataset.tab === target));
+      window.scrollTo({ top: 0, behavior: 'instant' });
     });
   });
 
