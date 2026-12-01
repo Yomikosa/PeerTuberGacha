@@ -210,7 +210,7 @@ export function wipeAuthenticatedDom() {
     if (el) el.innerHTML = '';
   });
 
-  ['header-instance-logo', 'pack-instance-logo', 'overlay-pack-logo'].forEach((id) => {
+  ['header-instance-logo', 'pack-instance-logo', 'overlay-pack-logo', 'single-watch-logo', 'detail-watch-logo'].forEach((id) => {
     const img = document.getElementById(id);
     if (img) {
       img.removeAttribute('src');
@@ -378,7 +378,6 @@ export function renderTcgCard(
 
   return `
     <div data-detail-type="${type}" data-detail-id="${esc(item.id)}" class="${classes}">
-      ${tilt ? '<div class="holo-glare"></div>' : ''}
       <div class="tcg-inner">
         <div class="tcg-head">
           <div class="tcg-title ${isVideo ? 'tcg-title-video line-clamp-2' : 'line-clamp-1'}">${esc(title)}</div>
@@ -497,6 +496,8 @@ export function renderAllUI(state) {
   applyInstanceLogoToImg(document.getElementById('header-instance-logo'), inst, state);
   applyInstanceLogoToImg(document.getElementById('pack-instance-logo'), inst, state);
   applyInstanceLogoToImg(document.getElementById('overlay-pack-logo'), inst, state);
+  applyInstanceLogoToImg(document.getElementById('single-watch-logo'), inst, state);
+  applyInstanceLogoToImg(document.getElementById('detail-watch-logo'), inst, state);
 
   const userLabel = state.authUser ? `@${state.authUser}` : state.host;
   document.getElementById('header-instance-label').textContent = userLabel;
@@ -1123,6 +1124,11 @@ export function openDetailModal(state, type, id) {
   if (!item || !(ownedMap[id] > 0)) return;
 
   state.detailItem = { type, id };
+  const detailBlur = document.getElementById('detail-top-blur');
+  if (detailBlur) {
+    detailBlur.className = `top-rarity-blur top-blur-${item.rarity}`;
+  }
+
   document.getElementById('detail-card-slot').innerHTML = renderTcgCard(state, type, item, {
     isNew: false,
     showCount: true,
@@ -1131,8 +1137,11 @@ export function openDetailModal(state, type, id) {
     tilt: true,
     lazy: false
   });
-  document.getElementById('btn-detail-link').href = item.url;
-  document.getElementById('detail-link-label').textContent = isVideo ? 'PeerTubeで動画を見る ↗' : 'PeerTubeチャンネルを開く ↗';
+  document.getElementById('btn-detail-link').href = item.url || '#';
+  document.getElementById('detail-link-label').textContent = isVideo ? '動画を見る' : 'チャンネルを見る';
+
+  const inst = state.instanceInfo || { host: state.host, name: state.host || 'PeerTube', logoCandidates: [] };
+  applyInstanceLogoToImg(document.getElementById('detail-watch-logo'), inst, state);
 
   updateDetailActionButtons(state);
   openModal('detail-modal');
@@ -1142,7 +1151,11 @@ export function updateDetailActionButtons(state) {
   if (!state.detailItem) return;
   const { type, id } = state.detailItem;
   const favMap = type === 'video' ? state.save.favVideos : state.save.favPersons;
-  document.getElementById('detail-fav-label').textContent = favMap[id] ? '♥ お気に入り済' : '♡ お気に入り';
+  const isFav = Boolean(favMap[id]);
+  const btn = document.getElementById('btn-detail-fav');
+  if (btn) btn.classList.toggle('is-fav', isFav);
+  document.getElementById('detail-heart-outline').classList.toggle('hidden', isFav);
+  document.getElementById('detail-heart-filled').classList.toggle('hidden', !isFav);
 }
 
 export function renderNominationList(state, query) {

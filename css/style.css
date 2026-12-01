@@ -4531,7 +4531,7 @@ a:focus-visible {
 
   /* Phase 3 Reveal Mobile Polish */
   .overlay-single-stage {
-    max-width: 326px;
+    max-width: 364px;
   }
 
   .reveal-bottom-dock {
@@ -4556,4 +4556,282 @@ a:focus-visible {
     padding: 6px 8px;
   }
 }
+
+/* ==========================================================================
+   1. UNIFORM 10-PULL & COLLECTION THUMBNAIL SIZING (ZERO LAYOUT DRIFT)
+   ========================================================================== */
+.multi-grid {
+  align-items: stretch;
+}
+
+.flip-slot {
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+}
+
+.flip-slot-inner,
+.flip-face-front,
+.mini-tcg,
+.mini-tcg-inner,
+.col-rarity-grid > * {
+  min-width: 0;
+  width: 100%;
+}
+
+.mini-tcg-title {
+  height: 14px;
+  line-height: 14px;
+  flex-shrink: 0;
+}
+
+.mini-tcg-art,
+.tcg-art-wrap {
+  position: relative;
+  width: 100%;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.mini-tcg-art-video {
+  aspect-ratio: 16 / 9;
+}
+
+.mini-tcg-art-person {
+  aspect-ratio: 1 / 1;
+}
+
+.mini-tcg-art .tcg-art-img,
+.tcg-art-wrap .tcg-art-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* ==========================================================================
+   2. NO CLIPPING ON 3D TILTED CARDS + FLUSH WATCH/HEART ROW + DETAIL OVERLAY
+   ========================================================================== */
+.gacha-overlay,
+.detail-overlay {
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.overlay-single-stage {
+  max-width: 404px;
+  width: 100%;
+  overflow: visible;
+}
+
+.single-card-slot {
+  width: 100%;
+  padding: 16px 20px;
+  perspective: 1100px;
+  overflow: visible;
+}
+
+.reveal-card-quick-row {
+  width: 100%;
+  padding: 0 20px;
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.reveal-watch-pill {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 0 18px;
+  gap: 9px;
+}
+
+.reveal-inst-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: rgba(17, 17, 20, 0.06);
+}
+
+.reveal-heart-btn {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+}
+
+/* Unified Full-Screen Detail Overlay (identical look to single-pull reveal) */
+.detail-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.detail-overlay .top-rarity-blur {
+  opacity: 0.72;
+}
+
+/* ==========================================================================
+   3. FIXED-ANGLE DIRECTIONAL LIGHTING ON FRAME & PHOTO (NO CURSOR SPOTLIGHT)
+   ========================================================================== */
+.holo-glare {
+  display: none !important;
+}
+
+.tcg-card {
+  border: none;
+  isolation: isolate;
+}
+
+.tcg-inner,
+.tcg-footer-bar {
+  position: relative;
+  z-index: 2;
+}
+
+/* Metallic directional sheen on the rarity-colored outer frame */
+.tcg-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: inherit;
+  background: linear-gradient(
+    128deg,
+    transparent 18%,
+    rgba(255, 255, 255, 0.25) 36%,
+    rgba(255, 255, 255, 0.78) 49%,
+    rgba(255, 255, 255, 0.92) 51%,
+    rgba(255, 255, 255, 0.35) 60%,
+    transparent 78%
+  );
+  background-size: 260% 260%;
+  background-position: calc(50% + var(--tilt-x, 0) * 44% + var(--tilt-y, 0) * 18%)
+    calc(50% + var(--tilt-y, 0) * 34% - var(--tilt-x, 0) * 14%);
+  mix-blend-mode: overlay;
+  opacity: 0.95;
+  transition: background-position 0.1s ease-out;
+}
+
+/* Glossy directional reflection on the card's thumbnail / avatar photo */
+.tcg-art-wrap::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  border-radius: inherit;
+  background: linear-gradient(
+    128deg,
+    transparent 24%,
+    rgba(255, 255, 255, 0.14) 41%,
+    rgba(255, 255, 255, 0.44) 50%,
+    rgba(255, 255, 255, 0.12) 58%,
+    transparent 76%
+  );
+  background-size: 260% 260%;
+  background-position: calc(50% + var(--tilt-x, 0) * 48% + var(--tilt-y, 0) * 20%)
+    calc(50% + var(--tilt-y, 0) * 36% - var(--tilt-x, 0) * 16%);
+  transition: background-position 0.1s ease-out;
+}
+
+/* Disable legacy sweep on full TCG card so lighting is purely angle-driven */
+.tcg-card.card-shine::after {
+  display: none;
+}
+
+/* Synchronized directional light glide during idle floating tilt animation */
+@keyframes directionalLightSync {
+  0% { background-position: 22% 38%; }
+  25% { background-position: 56% 32%; }
+  50% { background-position: 78% 60%; }
+  75% { background-position: 44% 66%; }
+  100% { background-position: 22% 38%; }
+}
+
+.tcg-card-revealed:not(.is-manual-tilt)::before,
+.tcg-card-revealed:not(.is-manual-tilt) .tcg-art-wrap::after {
+  animation: directionalLightSync 5.6s ease-in-out 0.58s infinite;
+}
+
+.tcg-card-revealed.is-manual-tilt {
+  animation: none;
+}
+
+.tcg-card-revealed.is-manual-tilt::before,
+.tcg-card-revealed.is-manual-tilt .tcg-art-wrap::after {
+  animation: none;
+}
+
+/* ==========================================================================
+   4. BORDERLESS BUTTONS & PILLS EVERYWHERE EXCEPT [この動画いる？検索] & [設定]
+   ========================================================================== */
+.instance-pill,
+.points-pill,
+.mode-bar,
+.pack-pill,
+.pack-pill.is-active,
+.white-pill,
+.white-pill-btn,
+.rate-anim-pill,
+.bottom-dock,
+.dock-btn-pull1,
+.dock-btn-pull10,
+.dock-btn-point,
+.pack-swipe-arrow,
+.pack-swipe-indicator,
+.overlay-stat-pill,
+.overlay-close-circle,
+.reveal-watch-pill,
+.reveal-heart-btn,
+.reveal-heart-btn.is-fav,
+.reveal-discord-btn,
+.col-genre-pill,
+.col-genre-pill.is-active,
+.col-seg-pill,
+.col-filter-btn,
+.col-filter-btn.is-active,
+.page-pill-btn,
+.ach-cat-btn,
+.ach-cat-btn.is-active,
+.ach-title-btn,
+.ach-title-btn.is-equipped,
+.btn-outline,
+.btn-danger-soft,
+.btn-fav-filter,
+.btn-fav-filter.is-active,
+.pt-tile,
+.settings-item-btn,
+.preset-btn,
+.select-pill {
+  border: none !important;
+}
+
+/* Preserve clean crisp border ONLY on [この動画/人いる？検索] & [設定] */
+.util-pill-btn {
+  border: 1px solid rgba(17, 17, 20, 0.14) !important;
+}
+
+@media (max-width: 679px) {
+  .single-card-slot {
+    padding: 12px 16px;
+  }
+
+  .reveal-card-quick-row {
+    padding: 0 16px;
+  }
+}
+
 

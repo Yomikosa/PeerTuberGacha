@@ -448,17 +448,15 @@
       <p id="overlay-status-text" class="overlay-status">開封中...</p>
     </div>
 
-    <!-- Phase 3A: Single Card Reveal (Screenshot 18.36.43) -->
+    <!-- Phase 3A: Single Card Reveal -->
     <div id="overlay-single-stage" class="overlay-single-stage hidden">
       <div id="single-promo-tag" class="single-promo-tag hidden">逆転昇格で獲得！</div>
       <div id="single-card-slot" class="single-card-slot"></div>
 
-      <!-- Watch & Favorite Row Directly Under Card -->
+      <!-- Watch & Favorite Row Aligned Flush With Card Edges -->
       <div class="reveal-card-quick-row">
         <a id="btn-single-watch" href="#" target="_blank" rel="noopener noreferrer" class="reveal-watch-pill">
-          <span class="reveal-play-badge" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
-          </span>
+          <img id="single-watch-logo" alt="" class="reveal-inst-icon" referrerpolicy="no-referrer" data-protected-media="logo" />
           <span id="single-watch-label">動画を見る</span>
         </a>
         <button id="btn-single-fav" type="button" class="reveal-heart-btn" title="お気に入り登録" aria-label="お気に入り">
@@ -476,7 +474,7 @@
       </div>
     </div>
 
-    <!-- Phase 3B: 10-Pull Grid Reveal (Screenshot 18.40.11) -->
+    <!-- Phase 3B: 10-Pull Grid Reveal -->
     <div id="overlay-multi-stage" class="overlay-multi-stage hidden">
       <div class="multi-hero-summary">
         <div id="multi-sum-label" class="multi-sum-label">合計再生数</div>
@@ -503,7 +501,7 @@
   </div>
 
   <!-- =========================================================================
-       SETTINGS MODAL (EMOJI-FREE: 記録の引き継ぎ / 接続設定・切替 / 記録をリセット)
+       SETTINGS MODAL (EMOJI-FREE)
   ========================================================================= -->
   <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="設定">
     <div class="modal-card modal-card-sm">
@@ -534,21 +532,36 @@
   </div>
 
   <!-- =========================================================================
-       UNIFIED CARD DETAIL MODAL (SCREENSHOT 1 FULL TCG CARD + ACTIONS)
+       UNIFIED CARD DETAIL OVERLAY (MATCHES SINGLE-PULL REVEAL SCREEN)
   ========================================================================= -->
-  <div id="detail-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="カード詳細">
-    <div class="detail-modal-stack">
-      <div id="detail-card-slot"></div>
+  <div id="detail-modal" class="detail-overlay hidden" role="dialog" aria-modal="true" aria-label="カード詳細">
+    <div id="detail-top-blur" class="top-rarity-blur"></div>
 
-      <div class="detail-actions-panel">
-        <a id="btn-detail-link" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-dark span-2">
-          <span id="detail-link-label">PeerTubeで開く ↗</span>
+    <div class="overlay-top-bar">
+      <button type="button" class="btn-close-detail overlay-close-circle" aria-label="閉じる">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+      </button>
+    </div>
+
+    <div class="overlay-single-stage">
+      <div id="detail-card-slot" class="single-card-slot"></div>
+
+      <div class="reveal-card-quick-row">
+        <a id="btn-detail-link" href="#" target="_blank" rel="noopener noreferrer" class="reveal-watch-pill">
+          <img id="detail-watch-logo" alt="" class="reveal-inst-icon" referrerpolicy="no-referrer" data-protected-media="logo" />
+          <span id="detail-link-label">動画を見る</span>
         </a>
-        <button id="btn-detail-fav" type="button" class="btn btn-outline">
-          <span id="detail-fav-label">♡ お気に入り</span>
+        <button id="btn-detail-fav" type="button" class="reveal-heart-btn" title="お気に入り登録" aria-label="お気に入り">
+          <svg id="detail-heart-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" /></svg>
+          <svg id="detail-heart-filled" class="hidden" viewBox="0 0 24 24" fill="currentColor"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" /></svg>
         </button>
-        <button id="btn-detail-share" type="button" class="btn btn-soft">Discord共有コピー</button>
-        <button type="button" class="btn-close-detail btn btn-soft span-2">閉じる</button>
+      </div>
+
+      <div class="reveal-bottom-dock">
+        <button type="button" class="btn-close-detail reveal-again-btn">閉じる</button>
+        <button id="btn-detail-share" type="button" class="reveal-discord-btn" title="Discord用に共有文をコピー" aria-label="Discordで共有">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028 14.09 14.09 0 0 0 1.226-1.994.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z" /></svg>
+        </button>
       </div>
     </div>
   </div>

@@ -612,24 +612,28 @@ function initEvents() {
     true
   );
 
-  // 2. マウス追従3Dホログラム傾き
+  // 2. カード角度連動3Dチルト＆固定光源反射（カーソル発光なし）
   document.addEventListener('pointermove', (e) => {
     if (e.pointerType === 'touch') return;
     const card = e.target.closest('.holo-tilt-card');
     if (!card) return;
     const rect = card.getBoundingClientRect();
-    const px = (e.clientX - rect.left) / rect.width;
-    const py = (e.clientY - rect.top) / rect.height;
-    card.style.setProperty('--glare-x', `${Math.round(px * 100)}%`);
-    card.style.setProperty('--glare-y', `${Math.round(py * 100)}%`);
-    card.style.transform = `perspective(950px) rotateY(${(px - 0.5) * 16}deg) rotateX(${-(py - 0.5) * 16}deg)`;
+    const tx = Math.max(-1, Math.min(1, ((e.clientX - rect.left) / rect.width - 0.5) * 2));
+    const ty = Math.max(-1, Math.min(1, ((e.clientY - rect.top) / rect.height - 0.5) * 2));
+    card.classList.add('is-manual-tilt');
+    card.style.setProperty('--tilt-x', tx.toFixed(3));
+    card.style.setProperty('--tilt-y', ty.toFixed(3));
+    card.style.transform = `perspective(1000px) rotateY(${(tx * 11).toFixed(2)}deg) rotateX(${(-ty * 11).toFixed(2)}deg)`;
   });
   document.addEventListener(
     'pointerleave',
     (e) => {
       const card = e.target;
       if (card && card.classList && card.classList.contains('holo-tilt-card')) {
+        card.classList.remove('is-manual-tilt');
         card.style.transform = '';
+        card.style.removeProperty('--tilt-x');
+        card.style.removeProperty('--tilt-y');
       }
     },
     true
